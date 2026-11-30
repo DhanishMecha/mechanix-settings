@@ -273,7 +273,7 @@ void main() {
       verify(() => navigatorObserver.didPop(any(), any())).called(1);
     });
 
-    testWidgets('delete action dispatches ForgetDeviceEvent and pops', (
+    testWidgets('confirming forget dispatches ForgetDeviceEvent and pops', (
       WidgetTester tester,
     ) async {
       when(() => mockBluetoothBloc.state).thenReturn(
@@ -300,10 +300,61 @@ void main() {
       await tester.tap(findIconButton(SettingIcons.delete));
       await tester.pumpAndSettle();
 
+      final context = tester.element(find.byType(BluetoothDeviceDetailScreen));
+      final l10n = AppLocalizations.of(context)!;
+
+      // Confirmation is shown and nothing is dispatched yet.
+      expect(
+        find.text(l10n.forgetDevicePrompt(tConnectedDevice.name)),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.forgetDeviceDescription), findsOneWidget);
+      verifyNever(() => mockBluetoothBloc.add(any()));
+
+      await tester.tap(find.byKey(const Key('forget_device_confirm_button')));
+      await tester.pumpAndSettle();
+
       verify(
         () => mockBluetoothBloc.add(const ForgetDeviceEvent(tConnectedDevice)),
       ).called(1);
-      verify(() => navigatorObserver.didPop(any(), any())).called(1);
+      // Bottom sheet pop + detail screen pop.
+      verify(() => navigatorObserver.didPop(any(), any())).called(2);
+      expect(find.byType(BluetoothDeviceDetailScreen), findsNothing);
+    });
+
+    testWidgets('cancelling forget keeps the device and the screen', (
+      WidgetTester tester,
+    ) async {
+      when(() => mockBluetoothBloc.state).thenReturn(
+        const BluetoothState(
+          isBluetoothOn: true,
+          pairedDevices: [tConnectedDevice],
+        ),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: BluetoothDeviceDetailScreen(
+            macAddress: tConnectedDevice.macAddress,
+            title: tConnectedDevice.name,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(findIconButton(SettingIcons.delete));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('forget_device_cancel_button')));
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(BluetoothDeviceDetailScreen));
+      final l10n = AppLocalizations.of(context)!;
+
+      verifyNever(() => mockBluetoothBloc.add(any()));
+      expect(find.text(l10n.forgetDeviceDescription), findsNothing);
+      expect(find.byType(BluetoothDeviceDetailScreen), findsOneWidget);
     });
 
     testWidgets('shows battery row when battery level is reported', (

@@ -216,6 +216,16 @@
   "disonnected": "Disconnected",
   "disconnect": "Disconnect",
   "forgetDevice": "Forget Device",
+  "forgetDevicePrompt": "Forget “{name}”?",
+  "@forgetDevicePrompt": {
+    "description": "Title of the confirmation shown before forgetting a Bluetooth device",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "forgetDeviceDescription": "This device will be removed from your saved Bluetooth devices.",
   "connectionRequest": "Connection request",
   "enterCodeToConnect": "Enter code to connect to",
   "aboutDevice": "About Device",

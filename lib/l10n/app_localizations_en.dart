@@ -376,6 +376,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get forgetDevice => 'Forget Device';
 
   @override
+  String forgetDevicePrompt(String name) {
+    return 'Forget “$name”?';
+  }
+
+  @override
+  String get forgetDeviceDescription =>
+      'This device will be removed from your saved Bluetooth devices.';
+
+  @override
   String get connectionRequest => 'Connection request';
 
   @override

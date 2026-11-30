@@ -778,6 +778,18 @@ abstract class AppLocalizations {
   /// **'Forget Device'**
   String get forgetDevice;
 
+  /// Title of the confirmation shown before forgetting a Bluetooth device
+  ///
+  /// In en, this message translates to:
+  /// **'Forget “{name}”?'**
+  String forgetDevicePrompt(String name);
+
+  /// No description provided for @forgetDeviceDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'This device will be removed from your saved Bluetooth devices.'**
+  String get forgetDeviceDescription;
+
   /// No description provided for @connectionRequest.
   ///
   /// In en, this message translates to:

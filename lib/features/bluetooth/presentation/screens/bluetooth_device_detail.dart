@@ -7,6 +7,7 @@ import 'package:mechanix_settings/core/constants/icons.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
+import 'package:mechanix_settings/features/bluetooth/presentation/widgets/forget_device_bottom_sheet.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
@@ -130,7 +131,13 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
                   size: 24,
                   color: theme.colorScheme.error,
                 ),
-                onPressed: () {
+                onPressed: () async {
+                  final confirmed = await showForgetDeviceBottomSheet(
+                    context: context,
+                    deviceName: device.name.isNotEmpty ? device.name : title,
+                  );
+                  if (!confirmed || !context.mounted) return;
+
                   context.read<BluetoothBloc>().add(ForgetDeviceEvent(device));
                   Navigator.pop(context);
                 },
