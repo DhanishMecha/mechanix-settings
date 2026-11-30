@@ -251,6 +251,7 @@
   "headphones": "Headphones",
   "computer": "Computer",
   "tv": "TV",
+  "macAddress": "MAC address",
   "cancel": "Cancel",
   "pair": "Pair",
   "fieldRequired": "This field is required",

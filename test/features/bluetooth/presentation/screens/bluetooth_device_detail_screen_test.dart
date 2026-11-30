@@ -358,5 +358,56 @@ void main() {
 
       expect(find.text(l10n.battery), findsNothing);
     });
+
+    testWidgets('shows MAC address row', (WidgetTester tester) async {
+      when(() => mockBluetoothBloc.state).thenReturn(
+        const BluetoothState(
+          isBluetoothOn: true,
+          pairedDevices: [tConnectedDevice],
+        ),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: BluetoothDeviceDetailScreen(
+            macAddress: tConnectedDevice.macAddress,
+            title: tConnectedDevice.name,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(BluetoothDeviceDetailScreen));
+      final l10n = AppLocalizations.of(context)!;
+
+      expect(find.text(l10n.macAddress), findsOneWidget);
+      expect(find.text(tConnectedDevice.macAddress), findsOneWidget);
+    });
+
+    testWidgets('hides MAC address row when address is empty', (
+      WidgetTester tester,
+    ) async {
+      final device = tConnectedDevice.copyWith(macAddress: '');
+      when(() => mockBluetoothBloc.state).thenReturn(
+        BluetoothState(isBluetoothOn: true, pairedDevices: [device]),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: const BluetoothDeviceDetailScreen(
+            macAddress: '',
+            title: 'Headphones Pro',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(BluetoothDeviceDetailScreen));
+      final l10n = AppLocalizations.of(context)!;
+
+      expect(find.text(l10n.macAddress), findsNothing);
+    });
   });
 }

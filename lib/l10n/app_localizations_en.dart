@@ -444,6 +444,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tv => 'TV';
 
   @override
+  String get macAddress => 'MAC address';
+
+  @override
   String get cancel => 'Cancel';
 
   @override

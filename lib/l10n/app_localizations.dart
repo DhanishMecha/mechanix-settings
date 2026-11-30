@@ -904,6 +904,12 @@ abstract class AppLocalizations {
   /// **'TV'**
   String get tv;
 
+  /// No description provided for @macAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'MAC address'**
+  String get macAddress;
+
   /// No description provided for @cancel.
   ///
   /// In en, this message translates to:

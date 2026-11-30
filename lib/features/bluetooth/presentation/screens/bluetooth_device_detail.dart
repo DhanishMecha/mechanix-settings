@@ -209,6 +209,24 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+
+                  // Hardware address, to tell apart devices with the same name
+                  if (device.macAddress.isNotEmpty)
+                    MechanixListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 18,
+                        horizontal: 24,
+                      ),
+                      labelText: l10n.macAddress,
+                      trailingWidgets: [
+                        Text(
+                          device.macAddress,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
