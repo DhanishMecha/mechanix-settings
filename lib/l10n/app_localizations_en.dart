@@ -453,6 +453,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tv => 'TV';
 
   @override
+  String get keyboardType => 'Keyboard';
+
+  @override
+  String get mouseType => 'Mouse';
+
+  @override
+  String get gamepadType => 'Gamepad';
+
+  @override
+  String get watchType => 'Watch';
+
+  @override
+  String get earbudsType => 'Earbuds';
+
+  @override
   String get macAddress => 'MAC address';
 
   @override

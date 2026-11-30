@@ -5,6 +5,7 @@ import 'package:widgets/widgets.dart';
 
 import 'package:mechanix_settings/core/constants/icons.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_device_detail.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import '../helpers/bluetooth_test_helpers.dart';
@@ -459,6 +460,44 @@ void main() {
       final l10n = AppLocalizations.of(context)!;
 
       expect(find.text(l10n.macAddress), findsNothing);
+    });
+
+    testWidgets('shows localized type for new device types', (
+      WidgetTester tester,
+    ) async {
+      final labels = <BluetoothDeviceType, String Function(AppLocalizations)>{
+        BluetoothDeviceType.keyboard: (l10n) => l10n.keyboardType,
+        BluetoothDeviceType.mouse: (l10n) => l10n.mouseType,
+        BluetoothDeviceType.gamepad: (l10n) => l10n.gamepadType,
+        BluetoothDeviceType.watch: (l10n) => l10n.watchType,
+        BluetoothDeviceType.earbuds: (l10n) => l10n.earbudsType,
+      };
+
+      for (final entry in labels.entries) {
+        final device = tConnectedDevice.copyWith(type: entry.key);
+        when(() => mockBluetoothBloc.state).thenReturn(
+          BluetoothState(isBluetoothOn: true, pairedDevices: [device]),
+        );
+
+        await tester.pumpWidget(
+          createBluetoothTestWidget(
+            bluetoothBloc: mockBluetoothBloc,
+            child: BluetoothDeviceDetailScreen(
+              key: ValueKey(entry.key),
+              macAddress: device.macAddress,
+              title: device.name,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final context = tester.element(
+          find.byType(BluetoothDeviceDetailScreen),
+        );
+        final l10n = AppLocalizations.of(context)!;
+
+        expect(find.text(entry.value(l10n).toUpperCase()), findsOneWidget);
+      }
     });
   });
 }

@@ -290,6 +290,50 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
     final deviceName = name;
 
+    return BluetoothDevice(
+      name: name,
+      deviceName: deviceName,
+      type: _typeFromAppearance(device.appearance) ?? _typeFromClass(device),
+      isConnected: device.connected,
+      isSaved: device.paired,
+      macAddress: device.address,
+      batteryPercentage: device.connected && _batteryLevels.isNotEmpty
+          ? _batteryLevels[device.path.value]
+          : null,
+    );
+  }
+
+  static BluetoothDeviceType? _typeFromAppearance(int appearance) {
+    if (appearance == 0) return null;
+
+    final category = appearance >> 6;
+    final subcategory = appearance & 0x3F;
+
+    return switch (category) {
+      0x001 => BluetoothDeviceType.mobile,
+      0x002 => BluetoothDeviceType.computer,
+      0x003 => BluetoothDeviceType.watch,
+      // Human Interface Device
+      0x00F => switch (subcategory) {
+        0x01 => BluetoothDeviceType.keyboard,
+        0x02 => BluetoothDeviceType.mouse,
+        0x03 || 0x04 => BluetoothDeviceType.gamepad, // joystick, gamepad
+        _ => null, // tablet, pen, remote, ... keep generic
+      },
+      // Audio Sink
+      0x021 => BluetoothDeviceType.speaker,
+      // Wearable Audio Device
+      0x025 => switch (subcategory) {
+        0x01 => BluetoothDeviceType.earbuds,
+        0x02 || 0x03 || 0x04 => BluetoothDeviceType.headphones,
+        _ => null,
+      },
+      _ => null,
+    };
+  }
+
+  /// Maps the classic Class of Device, falling back to advertised services.
+  BluetoothDeviceType _typeFromClass(BlueZDevice device) {
     final majorClass = (device.deviceClass >> 8) & 0x1F;
     final minorClass = (device.deviceClass >> 2) & 0x3F;
 
@@ -304,6 +348,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     final hasHandsFree = uuids.any((u) => u.contains('111e'));
     final hasAvRemote = uuids.any((u) => u.contains('110e'));
     final hasPnP = uuids.any((u) => u.contains('1200'));
+    final hasHid = uuids.any((u) => u.contains('1124') || u.contains('1812'));
 
     BluetoothDeviceType type = BluetoothDeviceType.unknown;
 
@@ -320,14 +365,18 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       // Audio / Video
       case 0x04: // Audio / Video
-        // Prefer advertised audio services because many Bluetooth
-        // speakers report an incorrect device class.
-        if (hasAudioSink) {
-          type = BluetoothDeviceType.speaker;
-          break;
-        }
-
         switch (minorClass) {
+          case 0x01: // Wearable headset
+          case 0x02: // Hands-free
+          case 0x06: // Headphones
+            type = BluetoothDeviceType.headphones;
+            break;
+
+          case 0x05: // Loudspeaker
+          case 0x0A: // HiFi audio
+            type = BluetoothDeviceType.speaker;
+            break;
+
           case 0x08:
             type = BluetoothDeviceType.car;
             break;
@@ -336,23 +385,33 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
             type = BluetoothDeviceType.tv;
             break;
 
-          case 0x05:
-          case 0x0A:
-            type = BluetoothDeviceType.speaker;
-            break;
-
-          case 0x01:
-          case 0x02:
-          case 0x06:
-            type = BluetoothDeviceType.headphones;
-            break;
-
           default:
+            // Unspecified or other minor class: call support means
+            // headphones, audio-only means speaker.
             if (hasHeadset || hasHandsFree) {
               type = BluetoothDeviceType.headphones;
-            } else if (hasAudioSource || hasAvRemote) {
+            } else if (hasAudioSink || hasAudioSource || hasAvRemote) {
               type = BluetoothDeviceType.speaker;
             }
+        }
+        break;
+
+      // Peripheral
+      case 0x05:
+        final subtype = minorClass & 0x0F;
+        if (subtype == 0x01 || subtype == 0x02) {
+          type = BluetoothDeviceType.gamepad; // joystick, gamepad
+        } else if (minorClass & 0x10 != 0) {
+          type = BluetoothDeviceType.keyboard; // includes keyboard+mouse combos
+        } else if (minorClass & 0x20 != 0) {
+          type = BluetoothDeviceType.mouse;
+        }
+        break;
+
+      // Wearable
+      case 0x07:
+        if (minorClass == 0x01) {
+          type = BluetoothDeviceType.watch; // wristwatch
         }
         break;
 
@@ -362,24 +421,15 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
           type = BluetoothDeviceType.headphones;
         } else if (hasAudioSink || hasAudioSource || hasAvRemote) {
           type = BluetoothDeviceType.speaker;
-        } else if (hasPnP) {
+        } else if (hasPnP && !hasHid) {
+          // Input devices also advertise PnP; don't show them as computers.
           type = BluetoothDeviceType.computer;
         } else {
           type = BluetoothDeviceType.unknown;
         }
     }
 
-    return BluetoothDevice(
-      name: name,
-      deviceName: deviceName,
-      type: type,
-      isConnected: device.connected,
-      isSaved: device.paired,
-      macAddress: device.address,
-      batteryPercentage: device.connected && _batteryLevels.isNotEmpty
-          ? _batteryLevels[device.path.value]
-          : null,
-    );
+    return type;
   }
 
   @override

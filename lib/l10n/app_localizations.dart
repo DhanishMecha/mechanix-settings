@@ -916,6 +916,36 @@ abstract class AppLocalizations {
   /// **'TV'**
   String get tv;
 
+  /// No description provided for @keyboardType.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard'**
+  String get keyboardType;
+
+  /// No description provided for @mouseType.
+  ///
+  /// In en, this message translates to:
+  /// **'Mouse'**
+  String get mouseType;
+
+  /// No description provided for @gamepadType.
+  ///
+  /// In en, this message translates to:
+  /// **'Gamepad'**
+  String get gamepadType;
+
+  /// No description provided for @watchType.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch'**
+  String get watchType;
+
+  /// No description provided for @earbudsType.
+  ///
+  /// In en, this message translates to:
+  /// **'Earbuds'**
+  String get earbudsType;
+
   /// No description provided for @macAddress.
   ///
   /// In en, this message translates to:

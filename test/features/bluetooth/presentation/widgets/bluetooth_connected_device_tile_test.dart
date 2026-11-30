@@ -37,15 +37,7 @@ void main() {
     testWidgets('renders correct icon for different device types', (
       WidgetTester tester,
     ) async {
-      const typesToTest = [
-        BluetoothDeviceType.mobile,
-        BluetoothDeviceType.speaker,
-        BluetoothDeviceType.computer,
-        BluetoothDeviceType.car,
-        BluetoothDeviceType.tv,
-        BluetoothDeviceType.headphones,
-        BluetoothDeviceType.unknown,
-      ];
+      const typesToTest = BluetoothDeviceType.values;
 
       for (final type in typesToTest) {
         final device = BluetoothDevice(
