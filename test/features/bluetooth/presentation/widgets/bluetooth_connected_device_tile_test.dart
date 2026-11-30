@@ -205,5 +205,37 @@ void main() {
       );
       expect(settingsButtonFinder, findsNothing);
     });
+
+    testWidgets('shows battery percentage when reported', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          child: BluetoothConnectedDeviceTile(
+            device: tConnectedDevice.copyWith(batteryPercentage: 72),
+            onTap: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('72%'), findsOneWidget);
+    });
+
+    testWidgets('hides battery percentage when not reported', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          child: BluetoothConnectedDeviceTile(
+            device: tConnectedDevice,
+            onTap: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('%'), findsNothing);
+    });
   });
 }

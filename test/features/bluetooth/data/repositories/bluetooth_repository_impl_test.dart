@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:bluez/bluez.dart';
+import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository_impl.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 
@@ -10,6 +11,9 @@ class MockBlueZClient extends Mock implements BlueZClient {}
 class MockBlueZAdapter extends Mock implements BlueZAdapter {}
 
 class MockBlueZDevice extends Mock implements BlueZDevice {}
+
+class MockDBusRemoteObjectManager extends Mock
+    implements DBusRemoteObjectManager {}
 
 void main() {
   late BluetoothRepositoryImpl repository;
@@ -470,6 +474,188 @@ void main() {
       expect(powerStates, contains(false));
       expect(discoverableStates, contains(true));
       expect(scanningStates, contains(true));
+    });
+  });
+
+  group('Battery level', () {
+    const batteryInterface = 'org.bluez.Battery1';
+    const devicePath = '/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF';
+    final root = DBusObjectPath('/');
+
+    late MockDBusRemoteObjectManager mockManager;
+    late StreamController<DBusSignal> signalsController;
+
+    DBusSignal rawSignal(
+      String interface,
+      String name,
+      List<DBusValue> values, {
+      DBusObjectPath? path,
+    }) {
+      return DBusSignal(
+        sender: ':1.1',
+        path: path ?? root,
+        interface: interface,
+        name: name,
+        values: values,
+      );
+    }
+
+    DBusSignal batteryAdded(int percentage) =>
+        DBusObjectManagerInterfacesAddedSignal(
+          rawSignal('org.freedesktop.DBus.ObjectManager', 'InterfacesAdded', [
+            DBusObjectPath(devicePath),
+            DBusDict(DBusSignature('s'), DBusSignature('a{sv}'), {
+              const DBusString(batteryInterface): DBusDict.stringVariant({
+                'Percentage': DBusByte(percentage),
+              }),
+            }),
+          ]),
+        );
+
+    DBusSignal batteryRemoved() => DBusObjectManagerInterfacesRemovedSignal(
+      rawSignal('org.freedesktop.DBus.ObjectManager', 'InterfacesRemoved', [
+        DBusObjectPath(devicePath),
+        DBusArray.string([batteryInterface]),
+      ]),
+    );
+
+    DBusSignal batteryChanged(int percentage) => DBusPropertiesChangedSignal(
+      rawSignal('org.freedesktop.DBus.Properties', 'PropertiesChanged', [
+        const DBusString(batteryInterface),
+        DBusDict.stringVariant({'Percentage': DBusByte(percentage)}),
+        DBusArray.string([]),
+      ], path: DBusObjectPath(devicePath)),
+    );
+
+    MockBlueZDevice headphones({required bool connected}) {
+      final device = createMockDevice(
+        name: 'Headphones',
+        alias: '',
+        address: 'AA:BB:CC:DD:EE:FF',
+        deviceClass: 0x240404,
+        uuids: [],
+        connected: connected,
+        paired: true,
+      );
+      when(() => device.path).thenReturn(DBusObjectPath(devicePath));
+      return device;
+    }
+
+    void stubManagedObjects({int? percentage}) {
+      when(() => mockManager.getManagedObjects()).thenAnswer(
+        (_) async => {
+          if (percentage != null)
+            DBusObjectPath(devicePath): {
+              batteryInterface: {'Percentage': DBusByte(percentage)},
+            },
+        },
+      );
+    }
+
+    Future<int?> batteryOf() async {
+      final devices = await repository.getPairedDevices();
+      return devices.single.batteryPercentage;
+    }
+
+    setUp(() {
+      mockManager = MockDBusRemoteObjectManager();
+      signalsController = StreamController<DBusSignal>.broadcast();
+      when(
+        () => mockManager.signals,
+      ).thenAnswer((_) => signalsController.stream);
+      stubManagedObjects();
+
+      repository = BluetoothRepositoryImpl(
+        client: mockClient,
+        batteryObjectManager: mockManager,
+      );
+    });
+
+    tearDown(() async {
+      await signalsController.close();
+    });
+
+    test('reads initial battery level for connected device', () async {
+      final device = headphones(connected: true);
+      when(() => mockClient.devices).thenReturn([device]);
+      stubManagedObjects(percentage: 80);
+
+      await repository.init();
+
+      expect(await batteryOf(), 80);
+    });
+
+    test('battery is null for disconnected device', () async {
+      final device = headphones(connected: false);
+      when(() => mockClient.devices).thenReturn([device]);
+      stubManagedObjects(percentage: 80);
+
+      await repository.init();
+
+      expect(await batteryOf(), isNull);
+    });
+
+    test('Battery1 added, changed and removed update the device', () async {
+      final device = headphones(connected: true);
+      when(() => mockClient.devices).thenReturn([device]);
+      await repository.init();
+      expect(await batteryOf(), isNull);
+
+      final emitted = <int?>[];
+      final sub = repository.devicesStream.listen(
+        (devices) => emitted.add(devices.single.batteryPercentage),
+      );
+
+      signalsController.add(batteryAdded(60));
+      await Future.delayed(Duration.zero);
+      signalsController.add(batteryChanged(55));
+      await Future.delayed(Duration.zero);
+      // Unchanged value must not trigger another emission.
+      signalsController.add(batteryChanged(55));
+      await Future.delayed(Duration.zero);
+      signalsController.add(batteryRemoved());
+      await Future.delayed(Duration.zero);
+
+      await sub.cancel();
+
+      expect(emitted, [60, 55, null]);
+    });
+
+    test('ignores property changes of other interfaces', () async {
+      final device = headphones(connected: true);
+      when(() => mockClient.devices).thenReturn([device]);
+      await repository.init();
+
+      final emitted = <int?>[];
+      final sub = repository.devicesStream.listen(
+        (devices) => emitted.add(devices.single.batteryPercentage),
+      );
+
+      signalsController.add(
+        DBusPropertiesChangedSignal(
+          rawSignal('org.freedesktop.DBus.Properties', 'PropertiesChanged', [
+            const DBusString('org.bluez.Device1'),
+            DBusDict.stringVariant({'RSSI': const DBusInt16(-40)}),
+            DBusArray.string([]),
+          ], path: DBusObjectPath(devicePath)),
+        ),
+      );
+      await Future.delayed(Duration.zero);
+      await sub.cancel();
+
+      expect(emitted, isEmpty);
+    });
+
+    test('battery tracking failure does not break device loading', () async {
+      final device = headphones(connected: true);
+      when(() => mockClient.devices).thenReturn([device]);
+      when(
+        () => mockManager.getManagedObjects(),
+      ).thenThrow(Exception('D-Bus unavailable'));
+
+      await repository.init();
+
+      expect(await batteryOf(), isNull);
     });
   });
 }

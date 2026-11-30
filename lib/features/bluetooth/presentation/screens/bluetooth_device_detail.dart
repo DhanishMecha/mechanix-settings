@@ -191,6 +191,24 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+
+                  // Battery level (only when reported by the device)
+                  if (device.isConnected && device.batteryPercentage != null)
+                    MechanixListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 18,
+                        horizontal: 24,
+                      ),
+                      labelText: l10n.battery,
+                      trailingWidgets: [
+                        Text(
+                          l10n.batteryPercentage(device.batteryPercentage!),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),

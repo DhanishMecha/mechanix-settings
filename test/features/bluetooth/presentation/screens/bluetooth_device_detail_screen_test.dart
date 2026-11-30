@@ -181,7 +181,10 @@ void main() {
       WidgetTester tester,
     ) async {
       when(() => mockBluetoothBloc.state).thenReturn(
-        const BluetoothState(isBluetoothOn: true, pairedDevices: [tPairedDevice]),
+        const BluetoothState(
+          isBluetoothOn: true,
+          pairedDevices: [tPairedDevice],
+        ),
       );
 
       await tester.pumpWidget(
@@ -241,7 +244,10 @@ void main() {
       WidgetTester tester,
     ) async {
       when(() => mockBluetoothBloc.state).thenReturn(
-        const BluetoothState(isBluetoothOn: true, pairedDevices: [tPairedDevice]),
+        const BluetoothState(
+          isBluetoothOn: true,
+          pairedDevices: [tPairedDevice],
+        ),
       );
 
       final navigatorObserver = MockNavigatorObserver();
@@ -298,6 +304,59 @@ void main() {
         () => mockBluetoothBloc.add(const ForgetDeviceEvent(tConnectedDevice)),
       ).called(1);
       verify(() => navigatorObserver.didPop(any(), any())).called(1);
+    });
+
+    testWidgets('shows battery row when battery level is reported', (
+      WidgetTester tester,
+    ) async {
+      final device = tConnectedDevice.copyWith(batteryPercentage: 45);
+      when(() => mockBluetoothBloc.state).thenReturn(
+        BluetoothState(isBluetoothOn: true, pairedDevices: [device]),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: BluetoothDeviceDetailScreen(
+            macAddress: device.macAddress,
+            title: device.name,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(BluetoothDeviceDetailScreen));
+      final l10n = AppLocalizations.of(context)!;
+
+      expect(find.text(l10n.battery), findsOneWidget);
+      expect(find.text(l10n.batteryPercentage(45)), findsOneWidget);
+    });
+
+    testWidgets('hides battery row when battery level is not reported', (
+      WidgetTester tester,
+    ) async {
+      when(() => mockBluetoothBloc.state).thenReturn(
+        const BluetoothState(
+          isBluetoothOn: true,
+          pairedDevices: [tConnectedDevice],
+        ),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: BluetoothDeviceDetailScreen(
+            macAddress: tConnectedDevice.macAddress,
+            title: tConnectedDevice.name,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(BluetoothDeviceDetailScreen));
+      final l10n = AppLocalizations.of(context)!;
+
+      expect(find.text(l10n.battery), findsNothing);
     });
   });
 }

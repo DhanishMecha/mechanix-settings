@@ -9,6 +9,7 @@ class BluetoothDevice extends Equatable {
   final bool isConnecting;
   final bool isSaved;
   final String macAddress;
+  final int? batteryPercentage;
 
   const BluetoothDevice({
     required this.name,
@@ -18,6 +19,7 @@ class BluetoothDevice extends Equatable {
     this.isConnecting = false,
     this.isSaved = false,
     this.macAddress = '',
+    this.batteryPercentage,
   });
 
   BluetoothDevice copyWith({
@@ -28,6 +30,7 @@ class BluetoothDevice extends Equatable {
     bool? isConnecting,
     bool? isSaved,
     String? macAddress,
+    int? batteryPercentage,
   }) {
     return BluetoothDevice(
       name: name ?? this.name,
@@ -37,6 +40,7 @@ class BluetoothDevice extends Equatable {
       isConnecting: isConnecting ?? this.isConnecting,
       isSaved: isSaved ?? this.isSaved,
       macAddress: macAddress ?? this.macAddress,
+      batteryPercentage: batteryPercentage ?? this.batteryPercentage,
     );
   }
 
@@ -49,5 +53,6 @@ class BluetoothDevice extends Equatable {
     isConnecting,
     isSaved,
     macAddress,
+    batteryPercentage,
   ];
 }

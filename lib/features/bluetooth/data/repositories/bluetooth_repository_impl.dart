@@ -1,18 +1,42 @@
 import 'dart:async';
 
 import 'package:bluez/bluez.dart';
+import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/core/utils/app_logger.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository.dart';
 
 class BluetoothRepositoryImpl implements BluetoothRepository {
+  static const _batteryInterface = 'org.bluez.Battery1';
+  static const _batteryPercentageProperty = 'Percentage';
+
   final BlueZClient? _injectedClient;
+  final DBusRemoteObjectManager? _injectedBatteryObjectManager;
   late BlueZClient _client;
   BlueZAdapter? _adapter;
   bool _connected = false;
 
-  BluetoothRepositoryImpl({BlueZClient? client}) : _injectedClient = client;
+  /// System bus owned by this repository (null when a client is injected).
+  /// Shared by [BlueZClient] and battery tracking so only one D-Bus
+  DBusClient? _bus;
+
+  /// `org.bluez` object manager used to track `org.bluez.Battery1`, which the
+  /// bluez package receives but does not expose.
+  DBusRemoteObjectManager? _batteryObjectManager;
+  StreamSubscription<DBusSignal>? _batterySub;
+
+  /// Battery percentage keyed by BlueZ device object path.
+  final Map<String, int> _batteryLevels = {};
+
+  /// [client] and [batteryObjectManager] are injectable for tests. When a
+  /// client is injected without a battery object manager, battery tracking
+  /// is disabled.
+  BluetoothRepositoryImpl({
+    BlueZClient? client,
+    DBusRemoteObjectManager? batteryObjectManager,
+  }) : _injectedClient = client,
+       _injectedBatteryObjectManager = batteryObjectManager;
 
   final _powerController = StreamController<bool>.broadcast();
   final _discoverableController = StreamController<bool>.broadcast();
@@ -46,9 +70,20 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     if (_connected) return;
 
     try {
-      _client = _injectedClient ?? BlueZClient();
-      if (_injectedClient == null) {
+      final injectedClient = _injectedClient;
+      if (injectedClient != null) {
+        _client = injectedClient;
+        _batteryObjectManager = _injectedBatteryObjectManager;
+      } else {
+        final bus = DBusClient.system();
+        _bus = bus;
+        _client = BlueZClient(bus: bus);
         await _client.connect();
+        _batteryObjectManager = DBusRemoteObjectManager(
+          bus,
+          name: 'org.bluez',
+          path: DBusObjectPath('/'),
+        );
       }
       _connected = true;
 
@@ -61,6 +96,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       _setupAdapterListeners();
       _setupClientListeners();
+      await _initBatteryTracking();
 
       await _emitDevices();
     } catch (e, stackTrace) {
@@ -68,7 +104,86 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         'Failed to initialize Bluetooth repository: $e',
         stack: stackTrace,
       );
+
+      // Release the bus if connecting failed so a later retry starts clean.
+      if (!_connected) {
+        await _bus?.close();
+        _bus = null;
+        _batteryObjectManager = null;
+      }
     }
+  }
+
+  Future<void> _initBatteryTracking() async {
+    final manager = _batteryObjectManager;
+    if (manager == null || _batterySub != null) return;
+
+    try {
+      // Subscribe before reading the snapshot so no change is missed.
+      _batterySub = manager.signals.listen(
+        _onBatterySignal,
+        onError: (Object e, StackTrace stack) {
+          AppLogger.e('Bluetooth battery signal error: $e', stack: stack);
+        },
+      );
+
+      final objects = await manager.getManagedObjects();
+      objects.forEach((path, interfaces) {
+        final level = _readBatteryPercentage(interfaces[_batteryInterface]);
+        if (level != null) {
+          _batteryLevels[path.value] = level;
+        }
+      });
+    } catch (e, stack) {
+      AppLogger.e(
+        'Failed to initialize bluetooth battery tracking: $e',
+        stack: stack,
+      );
+    }
+  }
+
+  void _onBatterySignal(DBusSignal signal) {
+    try {
+      final bool changed;
+
+      if (signal is DBusObjectManagerInterfacesAddedSignal) {
+        final level = _readBatteryPercentage(
+          signal.interfacesAndProperties[_batteryInterface],
+        );
+        changed =
+            level != null && _setBatteryLevel(signal.changedPath.value, level);
+      } else if (signal is DBusObjectManagerInterfacesRemovedSignal) {
+        changed =
+            signal.interfaces.contains(_batteryInterface) &&
+            _batteryLevels.remove(signal.changedPath.value) != null;
+      } else if (signal is DBusPropertiesChangedSignal &&
+          signal.propertiesInterface == _batteryInterface) {
+        final level = _readBatteryPercentage(signal.changedProperties);
+        changed = level != null && _setBatteryLevel(signal.path.value, level);
+      } else {
+        return;
+      }
+
+      if (changed) {
+        _emitDevices();
+      }
+    } catch (e, stack) {
+      AppLogger.e(
+        'Failed to handle bluetooth battery signal: $e',
+        stack: stack,
+      );
+    }
+  }
+
+  bool _setBatteryLevel(String path, int level) {
+    if (_batteryLevels[path] == level) return false;
+    _batteryLevels[path] = level;
+    return true;
+  }
+
+  int? _readBatteryPercentage(Map<String, DBusValue>? properties) {
+    final value = properties?[_batteryPercentageProperty];
+    return value is DBusByte ? value.value.clamp(0, 100) : null;
   }
 
   void _setupAdapterListeners() {
@@ -261,6 +376,9 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       isConnected: device.connected,
       isSaved: device.paired,
       macAddress: device.address,
+      batteryPercentage: device.connected && _batteryLevels.isNotEmpty
+          ? _batteryLevels[device.path.value]
+          : null,
     );
   }
 
@@ -486,8 +604,8 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     final displayName = (alias != null && alias.isNotEmpty)
         ? alias
         : (name != null && name.isNotEmpty)
-            ? name
-            : 'comet';
+        ? name
+        : 'comet';
 
     AppLogger.i('Local bluetooth device name: $displayName');
 
@@ -545,6 +663,11 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
   @override
   Future<void> close() async {
+    await _batterySub?.cancel();
+    _batterySub = null;
+    _batteryLevels.clear();
+    _batteryObjectManager = null;
+
     await _adapterPropsSub?.cancel();
     await _deviceAddedSub?.cancel();
     await _deviceRemovedSub?.cancel();
@@ -563,6 +686,10 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     if (_connected) {
       await _client.close();
     }
+
+    // BlueZClient does not close a bus it was given, so close our own.
+    await _bus?.close();
+    _bus = null;
 
     _connected = false;
     _adapter = null;
