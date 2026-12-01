@@ -311,6 +311,26 @@
       }
     }
   },
+  "bluetoothDisconnectFailedWithName": "Failed to disconnect from {deviceName}",
+  "@bluetoothDisconnectFailedWithName": {
+    "placeholders": {
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothForgetFailedWithName": "Failed to forget {deviceName}",
+  "@bluetoothForgetFailedWithName": {
+    "placeholders": {
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothTurnOnFailed": "Failed to turn on Bluetooth",
+  "bluetoothTurnOffFailed": "Failed to turn off Bluetooth",
+  "bluetoothVisibilityFailed": "Failed to change Bluetooth visibility",
+  "bluetoothRenameFailed": "Failed to rename this device",
   "deviceNameLimit": "Device name cannot exceed 30 characters",
   "unknownError": "An unknown error occurred",
   "autoTime": "Auto time",

@@ -88,6 +88,25 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
                   message = l10n.bluetoothPairingFailed;
                 }
                 break;
+              case BluetoothErrorType.disconnectFailed:
+                message = l10n.bluetoothDisconnectFailedWithName(
+                  deviceName ?? '',
+                );
+                break;
+              case BluetoothErrorType.forgetFailed:
+                message = l10n.bluetoothForgetFailedWithName(deviceName ?? '');
+                break;
+              case BluetoothErrorType.powerToggleFailed:
+                message = failure.data?['isOn'] == false
+                    ? l10n.bluetoothTurnOffFailed
+                    : l10n.bluetoothTurnOnFailed;
+                break;
+              case BluetoothErrorType.discoverableFailed:
+                message = l10n.bluetoothVisibilityFailed;
+                break;
+              case BluetoothErrorType.renameFailed:
+                message = l10n.bluetoothRenameFailed;
+                break;
               case BluetoothErrorType.unknown:
                 message = l10n.unknownError;
                 break;

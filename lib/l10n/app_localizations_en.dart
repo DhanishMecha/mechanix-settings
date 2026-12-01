@@ -530,6 +530,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String bluetoothDisconnectFailedWithName(String deviceName) {
+    return 'Failed to disconnect from $deviceName';
+  }
+
+  @override
+  String bluetoothForgetFailedWithName(String deviceName) {
+    return 'Failed to forget $deviceName';
+  }
+
+  @override
+  String get bluetoothTurnOnFailed => 'Failed to turn on Bluetooth';
+
+  @override
+  String get bluetoothTurnOffFailed => 'Failed to turn off Bluetooth';
+
+  @override
+  String get bluetoothVisibilityFailed =>
+      'Failed to change Bluetooth visibility';
+
+  @override
+  String get bluetoothRenameFailed => 'Failed to rename this device';
+
+  @override
   String get deviceNameLimit => 'Device name cannot exceed 30 characters';
 
   @override

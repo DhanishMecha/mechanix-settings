@@ -4,6 +4,11 @@ import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_devic
 enum BluetoothErrorType {
   connectionFailed,
   pairingFailed,
+  disconnectFailed,
+  forgetFailed,
+  powerToggleFailed,
+  discoverableFailed,
+  renameFailed,
   unknown,
 }
 

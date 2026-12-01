@@ -4,6 +4,7 @@ import 'package:bluez/bluez.dart';
 import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/core/utils/app_logger.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository.dart';
 
@@ -456,8 +457,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     final adapter = await getBluezAdapter();
 
     if (adapter == null) {
-      AppLogger.e('Bluetooth adapter not found');
-      return false;
+      throw Exception('Bluetooth adapter not found');
     }
 
     AppLogger.i(
@@ -481,7 +481,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       return adapter.powered == enable;
     } catch (e, stack) {
       AppLogger.e('Failed to toggle bluetooth power: $e', stack: stack);
-      return false;
+      rethrow;
     }
   }
 
@@ -560,12 +560,39 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       await device.pair();
 
+      await _ensureTrusted(device);
+
       AppLogger.i('Pair request completed for ${device.address}');
+    } on DBusMethodResponseException catch (e, stack) {
+      if (_pairingCancelledErrors.contains(e.errorName)) {
+        AppLogger.i('Pairing cancelled for $addressOrName (${e.errorName})');
+        throw const BluetoothPairingCancelledException();
+      }
+      AppLogger.e('Failed to pair bluetooth device: $e', stack: stack);
+      rethrow;
     } catch (e, stack) {
       AppLogger.e('Failed to pair bluetooth device: $e', stack: stack);
       rethrow;
     }
   }
+
+  /// new function
+  Future<void> _ensureTrusted(BlueZDevice device) async {
+    if (device.trusted) return;
+
+    try {
+      await device.setTrusted(true);
+      AppLogger.i('Marked bluetooth device as trusted: ${device.address}');
+    } catch (e, stack) {
+      AppLogger.e('Failed to trust bluetooth device: $e', stack: stack);
+    }
+  }
+
+  /// BlueZ errors raised when the user cancels or rejects pairing.
+  static const _pairingCancelledErrors = {
+    'org.bluez.Error.AuthenticationCanceled',
+    'org.bluez.Error.AuthenticationRejected',
+  };
 
   @override
   Future<void> connectToDevice(String addressOrName) async {
@@ -599,8 +626,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       final device = _findDevice(addressOrName);
 
       if (device == null) {
-        AppLogger.e('Disconnect failed. Device not found: $addressOrName');
-        return;
+        throw Exception('Device not found: $addressOrName');
       }
 
       await device.disconnect();
@@ -610,6 +636,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       );
     } catch (e, stack) {
       AppLogger.e('Failed to disconnect bluetooth device: $e', stack: stack);
+      rethrow;
     }
   }
 
@@ -621,13 +648,11 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       final device = _findDevice(addressOrName);
 
       if (device == null) {
-        AppLogger.e('Forget failed. Device not found: $addressOrName');
-        return;
+        throw Exception('Device not found: $addressOrName');
       }
 
       if (_adapter == null) {
-        AppLogger.e('Bluetooth adapter not available');
-        return;
+        throw Exception('Bluetooth adapter not available');
       }
 
       // Disconnect before removing device
@@ -642,6 +667,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       AppLogger.i('Forgot bluetooth device: ${device.address}');
     } catch (e, stack) {
       AppLogger.e('Failed to forget bluetooth device: $e', stack: stack);
+      rethrow;
     }
   }
 
@@ -668,8 +694,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       await _ensureConnected();
 
       if (_adapter == null) {
-        AppLogger.e('Bluetooth adapter not available');
-        return;
+        throw Exception('Bluetooth adapter not available');
       }
 
       await _adapter!.setAlias(name);
@@ -677,6 +702,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       AppLogger.i('Updated local bluetooth device name to "$name"');
     } catch (e, stack) {
       AppLogger.e('Failed to update bluetooth device name: $e', stack: stack);
+      rethrow;
     }
   }
 
@@ -686,8 +712,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       await _ensureConnected();
 
       if (_adapter == null) {
-        AppLogger.e('Bluetooth adapter not available');
-        return;
+        throw Exception('Bluetooth adapter not available');
       }
 
       await _adapter!.setDiscoverable(discoverable);
@@ -695,6 +720,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       AppLogger.i('Bluetooth discoverable set to $discoverable');
     } catch (e, stack) {
       AppLogger.e('Failed to set bluetooth discoverable: $e', stack: stack);
+      rethrow;
     }
   }
 

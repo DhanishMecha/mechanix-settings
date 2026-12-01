@@ -1048,6 +1048,42 @@ abstract class AppLocalizations {
   /// **'Failed to pair with {deviceName}'**
   String bluetoothPairingFailedWithName(String deviceName);
 
+  /// No description provided for @bluetoothDisconnectFailedWithName.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to disconnect from {deviceName}'**
+  String bluetoothDisconnectFailedWithName(String deviceName);
+
+  /// No description provided for @bluetoothForgetFailedWithName.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to forget {deviceName}'**
+  String bluetoothForgetFailedWithName(String deviceName);
+
+  /// No description provided for @bluetoothTurnOnFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to turn on Bluetooth'**
+  String get bluetoothTurnOnFailed;
+
+  /// No description provided for @bluetoothTurnOffFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to turn off Bluetooth'**
+  String get bluetoothTurnOffFailed;
+
+  /// No description provided for @bluetoothVisibilityFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to change Bluetooth visibility'**
+  String get bluetoothVisibilityFailed;
+
+  /// No description provided for @bluetoothRenameFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to rename this device'**
+  String get bluetoothRenameFailed;
+
   /// No description provided for @deviceNameLimit.
   ///
   /// In en, this message translates to:

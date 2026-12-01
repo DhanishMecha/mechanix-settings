@@ -4,6 +4,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:bluez/bluez.dart';
 import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository_impl.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 
 class MockBlueZClient extends Mock implements BlueZClient {}
@@ -149,13 +150,12 @@ void main() {
       },
     );
 
-    test('togglePower returns false if setPowered throws', () async {
+    test('togglePower rethrows if setPowered throws', () async {
       await repository.init();
       when(() => mockAdapter.powered).thenReturn(false);
       when(() => mockAdapter.setPowered(true)).thenThrow(Exception('Fail'));
 
-      final result = await repository.togglePower(true);
-      expect(result, false);
+      await expectLater(repository.togglePower(true), throwsException);
     });
   });
 
@@ -379,6 +379,121 @@ void main() {
         verify(() => mockAdapter.removeDevice(mockDevice)).called(1);
       },
     );
+  });
+
+  group('Action failures are passed on', () {
+    MockBlueZDevice knownDevice() => createMockDevice(
+      name: 'Device1',
+      alias: 'Dev1',
+      address: '11:22:33:44:55:66',
+      deviceClass: 0,
+      uuids: [],
+      connected: true,
+      paired: true,
+    );
+
+    DBusMethodResponseException bluezError(String name) =>
+        DBusMethodResponseException(DBusMethodErrorResponse(name));
+
+    for (final errorName in [
+      'org.bluez.Error.AuthenticationCanceled',
+      'org.bluez.Error.AuthenticationRejected',
+    ]) {
+      test('pairDevice reports $errorName as cancelled', () async {
+        final device = knownDevice();
+        when(() => device.pair()).thenThrow(bluezError(errorName));
+        when(() => mockClient.devices).thenReturn([device]);
+        await repository.init();
+
+        await expectLater(
+          repository.pairDevice('11:22:33:44:55:66'),
+          throwsA(isA<BluetoothPairingCancelledException>()),
+        );
+      });
+    }
+
+    test('pairDevice passes other BlueZ errors on unchanged', () async {
+      final device = knownDevice();
+      when(
+        () => device.pair(),
+      ).thenThrow(bluezError('org.bluez.Error.AuthenticationFailed'));
+      when(() => mockClient.devices).thenReturn([device]);
+      await repository.init();
+
+      await expectLater(
+        repository.pairDevice('11:22:33:44:55:66'),
+        throwsA(
+          isA<DBusMethodResponseException>().having(
+            (e) => e.errorName,
+            'errorName',
+            'org.bluez.Error.AuthenticationFailed',
+          ),
+        ),
+      );
+    });
+
+    test('disconnectFromDevice rethrows on BlueZ error', () async {
+      final device = knownDevice();
+      when(() => device.disconnect()).thenThrow(Exception('Fail'));
+      when(() => mockClient.devices).thenReturn([device]);
+      await repository.init();
+
+      await expectLater(
+        repository.disconnectFromDevice('11:22:33:44:55:66'),
+        throwsException,
+      );
+    });
+
+    test('disconnectFromDevice throws when device not found', () async {
+      when(() => mockClient.devices).thenReturn([]);
+      await repository.init();
+
+      await expectLater(
+        repository.disconnectFromDevice('NonExistent'),
+        throwsException,
+      );
+    });
+
+    test('forgetDevice rethrows when removing fails', () async {
+      final device = knownDevice();
+      when(() => mockClient.devices).thenReturn([device]);
+      when(() => mockAdapter.removeDevice(device)).thenThrow(Exception('Fail'));
+      await repository.init();
+
+      await expectLater(
+        repository.forgetDevice('11:22:33:44:55:66'),
+        throwsException,
+      );
+    });
+
+    test('forgetDevice throws when device not found', () async {
+      when(() => mockClient.devices).thenReturn([]);
+      await repository.init();
+
+      await expectLater(
+        repository.forgetDevice('NonExistent'),
+        throwsException,
+      );
+    });
+
+    test('setDiscoverable rethrows on BlueZ error', () async {
+      when(
+        () => mockAdapter.setDiscoverable(true),
+      ).thenThrow(Exception('Fail'));
+      await repository.init();
+
+      await expectLater(repository.setDiscoverable(true), throwsException);
+    });
+
+    test('updateLocalDeviceName rethrows on BlueZ error', () async {
+      when(() => mockAdapter.setAlias('new-name')).thenThrow(Exception('Fail'));
+      await repository.init();
+
+      await expectLater(
+        repository.updateLocalDeviceName('new-name'),
+        throwsException,
+      );
+    });
   });
 
   group('Local device name info', () {
