@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -321,6 +324,98 @@ void main() {
       // Bottom sheet pop + detail screen pop.
       verify(() => navigatorObserver.didPop(any(), any())).called(2);
       expect(find.byType(BluetoothDeviceDetailScreen), findsNothing);
+    });
+
+    group('when the device leaves the list', () {
+      late StreamController<BluetoothState> states;
+
+      // A previous page that opens the detail screen, like the Bluetooth list.
+      Future<void> openDetailScreen(WidgetTester tester) async {
+        await tester.pumpWidget(
+          createBluetoothTestWidget(
+            bluetoothBloc: mockBluetoothBloc,
+            child: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => BluetoothDeviceDetailScreen(
+                      macAddress: tConnectedDevice.macAddress,
+                      title: tConnectedDevice.name,
+                    ),
+                  ),
+                ),
+                child: const Text('previous page'),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('previous page'));
+        await tester.pumpAndSettle();
+        expect(find.byType(BluetoothDeviceDetailScreen), findsOneWidget);
+      }
+
+      setUp(() {
+        states = StreamController<BluetoothState>();
+        whenListen(
+          mockBluetoothBloc,
+          states.stream,
+          initialState: const BluetoothState(
+            isBluetoothOn: true,
+            pairedDevices: [tConnectedDevice],
+          ),
+        );
+      });
+
+      tearDown(() => states.close());
+
+      testWidgets('goes back to the previous page', (tester) async {
+        await openDetailScreen(tester);
+
+        // Bluetooth turned off elsewhere, e.g. from quick settings.
+        states.add(const BluetoothState());
+        await tester.pumpAndSettle();
+
+        expect(find.byType(BluetoothDeviceDetailScreen), findsNothing);
+        expect(find.text('previous page'), findsOneWidget);
+      });
+
+      testWidgets('closes the forget sheet too and goes back', (tester) async {
+        await openDetailScreen(tester);
+
+        await tester.tap(findIconButton(SettingIcons.delete));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('forget_device_confirm_button')),
+          findsOneWidget,
+        );
+
+        states.add(const BluetoothState());
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('forget_device_confirm_button')),
+          findsNothing,
+        );
+        expect(find.byType(BluetoothDeviceDetailScreen), findsNothing);
+        expect(find.text('previous page'), findsOneWidget);
+        verifyNever(() => mockBluetoothBloc.add(any()));
+      });
+
+      testWidgets('does not go back twice after forgetting it', (tester) async {
+        await openDetailScreen(tester);
+
+        await tester.tap(findIconButton(SettingIcons.delete));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('forget_device_confirm_button')));
+        await tester.pump();
+
+        // BlueZ removes the device while the screen is still closing.
+        states.add(const BluetoothState(isBluetoothOn: true));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(BluetoothDeviceDetailScreen), findsNothing);
+        expect(find.text('previous page'), findsOneWidget);
+      });
     });
 
     testWidgets('cancelling forget keeps the device and the screen', (

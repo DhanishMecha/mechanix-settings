@@ -75,9 +75,25 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
 
-    return BlocSelector<BluetoothBloc, BluetoothState, BluetoothDevice?>(
-      selector: (state) => _selectDevice(state),
-      builder: (context, device) {
+    return BlocConsumer<BluetoothBloc, BluetoothState>(
+      // The device can leave the list while this screen is open, e.g. when
+      // Bluetooth is turned off from quick settings: close anything on top,
+      // like the forget sheet, and go back. Skip it if this screen is
+      // already closing, as after Forget.
+      listenWhen: (previous, current) =>
+          _selectDevice(previous) != null && _selectDevice(current) == null,
+      listener: (context, _) {
+        final route = ModalRoute.of(context);
+        if (route == null || !route.isActive) return;
+
+        Navigator.of(context)
+          ..popUntil((r) => r == route)
+          ..pop();
+      },
+      buildWhen: (previous, current) =>
+          _selectDevice(previous) != _selectDevice(current),
+      builder: (context, state) {
+        final device = _selectDevice(state);
         if (device == null) {
           return Scaffold(
             backgroundColor: theme.colorScheme.surfaceContainerLowest,
