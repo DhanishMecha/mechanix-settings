@@ -225,6 +225,9 @@ void main() {
         verify(
           () => mockRepository.pairDevice(testDevice.macAddress),
         ).called(1);
+        verify(
+          () => mockRepository.connectToDevice(testDevice.macAddress),
+        ).called(1);
       },
     );
 
@@ -269,37 +272,18 @@ void main() {
             ),
       ],
     );
-  });
-
-  group('CompletePairingEvent', () {
-    blocTest<BluetoothBloc, BluetoothState>(
-      'calls connectToDevice on repository',
-      build: () {
-        when(
-          () => mockRepository.connectToDevice(any()),
-        ).thenAnswer((_) async {});
-        return bluetoothBloc;
-      },
-      act: (bloc) => bloc.add(CompletePairingEvent(testDevice)),
-      verify: (_) {
-        verify(
-          () => mockRepository.connectToDevice(testDevice.macAddress),
-        ).called(1);
-      },
-    );
 
     blocTest<BluetoothBloc, BluetoothState>(
-      'emits failure on connect error',
-      seed: () =>
-          const BluetoothState(connectingDevices: {'11:22:33:44:55:66'}),
+      'emits connectionFailed when connecting fails',
       build: () {
         when(
           () => mockRepository.connectToDevice(any()),
         ).thenThrow(Exception('Connect failed'));
         return bluetoothBloc;
       },
-      act: (bloc) => bloc.add(CompletePairingEvent(testDevice)),
+      act: (bloc) => bloc.add(ConnectToDeviceEvent(testSavedDevice)),
       expect: () => [
+        BluetoothState(connectingDevices: {testSavedDevice.macAddress}),
         isA<BluetoothState>()
             .having((s) => s.connectingDevices, 'connectingDevices', isEmpty)
             .having(

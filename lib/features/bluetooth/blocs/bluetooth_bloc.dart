@@ -30,7 +30,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     on<ConnectToDeviceEvent>(_onConnectToDevice);
     on<DisconnectFromDeviceEvent>(_onDisconnectFromDevice);
     on<ForgetDeviceEvent>(_onForgetDevice);
-    on<CompletePairingEvent>(_onCompletePairing);
     on<RenameLocalDeviceEvent>(_onRenameLocalDevice);
 
     // Internal events from repository streams.
@@ -178,10 +177,8 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
 
   /// Handles device connection request.
   ///
-  /// For unpaired devices:
-  /// 1. Start pairing
-  /// 2. Wait for pairing completion
-  /// 3. Trigger connection
+  /// Pairs the device first if it is not saved, then connects it.
+  /// BlueZ then reports the connected state through devicesStream.
   ///
   /// The connectingDevices set is used to display the loader in UI.
   Future<void> _onConnectToDevice(
@@ -190,34 +187,53 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   ) async {
     final macAddress = event.device.macAddress;
 
-    try {
-      if (state.connectingDevices.contains(macAddress)) {
-        return;
-      }
+    if (state.connectingDevices.contains(macAddress)) {
+      return;
+    }
 
-      final isAlreadyConnected = state.pairedDevices.any(
-        (device) => device.macAddress == macAddress && device.isConnected,
-      );
+    final isAlreadyConnected = state.pairedDevices.any(
+      (device) => device.macAddress == macAddress && device.isConnected,
+    );
 
-      if (isAlreadyConnected) {
-        return;
-      }
+    if (isAlreadyConnected) {
+      return;
+    }
 
-      final updatedConnecting = {...state.connectingDevices, macAddress};
+    final updatedConnecting = {...state.connectingDevices, macAddress};
 
-      emit(state.copyWith(connectingDevices: updatedConnecting, error: null));
+    emit(state.copyWith(connectingDevices: updatedConnecting, error: null));
 
-      if (!event.device.isSaved) {
+    if (!event.device.isSaved) {
+      try {
         await _repository.pairDevice(macAddress);
+      } on BluetoothPairingCancelledException {
+        // The user cancelled or rejected pairing: stop the loader, no error.
+        final updatedConnecting = {...state.connectingDevices}
+          ..remove(macAddress);
+
+        emit(state.copyWith(connectingDevices: updatedConnecting));
+        return;
+      } catch (e, stackTrace) {
+        AppLogger.e('Failed to pair bluetooth device: $e', stack: stackTrace);
+
+        final updatedConnecting = {...state.connectingDevices}
+          ..remove(macAddress);
+
+        emit(
+          state.copyWith(
+            connectingDevices: updatedConnecting,
+            error: BluetoothFailure(
+              type: BluetoothErrorType.pairingFailed,
+              data: {'deviceName': event.device.name},
+            ),
+          ),
+        );
+        return;
       }
+    }
 
-      add(CompletePairingEvent(event.device));
-    } on BluetoothPairingCancelledException {
-      // The user cancelled or rejected pairing: stop the loader, no error.
-      final updatedConnecting = {...state.connectingDevices}
-        ..remove(macAddress);
-
-      emit(state.copyWith(connectingDevices: updatedConnecting));
+    try {
+      await _repository.connectToDevice(macAddress);
     } catch (e, stackTrace) {
       AppLogger.e(
         'Failed to connect to bluetooth device: $e',
@@ -226,34 +242,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
 
       final updatedConnecting = {...state.connectingDevices}
         ..remove(macAddress);
-
-      emit(
-        state.copyWith(
-          connectingDevices: updatedConnecting,
-          error: BluetoothFailure(
-            type: BluetoothErrorType.pairingFailed,
-            data: {'deviceName': event.device.name},
-          ),
-        ),
-      );
-    }
-  }
-
-  /// Completes the connection after pairing.
-  ///
-  /// BlueZ will later emit device property changes through
-  /// devicesStream, which updates the final connected state.
-  Future<void> _onCompletePairing(
-    CompletePairingEvent event,
-    Emitter<BluetoothState> emit,
-  ) async {
-    try {
-      await _repository.connectToDevice(event.device.macAddress);
-    } catch (e, stackTrace) {
-      AppLogger.e('Failed to complete pairing: $e', stack: stackTrace);
-
-      final updatedConnecting = {...state.connectingDevices}
-        ..remove(event.device.macAddress);
 
       emit(
         state.copyWith(
