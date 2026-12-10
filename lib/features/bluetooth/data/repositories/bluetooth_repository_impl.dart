@@ -52,10 +52,13 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   final _powerController = StreamController<bool>.broadcast();
   final _discoverableController = StreamController<bool>.broadcast();
   final _scanningController = StreamController<bool>.broadcast();
+  final _localNameController = StreamController<String>.broadcast();
   final _devicesController =
       StreamController<List<BluetoothDevice>>.broadcast();
 
   StreamSubscription<List<String>>? _adapterPropsSub;
+  StreamSubscription<BlueZAdapter>? _adapterAddedSub;
+  StreamSubscription<BlueZAdapter>? _adapterRemovedSub;
   StreamSubscription<BlueZDevice>? _deviceAddedSub;
   StreamSubscription<BlueZDevice>? _deviceRemovedSub;
   final Map<String, StreamSubscription> _devicePropSubs = {};
@@ -71,6 +74,9 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
   @override
   Stream<List<BluetoothDevice>> get devicesStream => _devicesController.stream;
+
+  @override
+  Stream<String> get localNameStream => _localNameController.stream;
 
   @override
   Future<void> init() async {
@@ -97,19 +103,14 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         );
       }
       _connected = true;
+      _followAdapterChanges();
 
       if (_client.adapters.isEmpty) {
         AppLogger.i('No Bluetooth adapter found');
         return;
       }
 
-      _adapter = _client.adapters.first;
-
-      _setupAdapterListeners();
-      _setupClientListeners();
-      await _initBatteryTracking();
-
-      await _emitDevices();
+      await _useAdapter(_client.adapters.first);
     } catch (e, stackTrace) {
       AppLogger.e(
         'Failed to initialize Bluetooth repository: $e',
@@ -123,6 +124,47 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         _batteryObjectManager = null;
       }
     }
+  }
+
+  /// Starts using [adapter]: reports its state and follows its devices.
+  Future<void> _useAdapter(BlueZAdapter adapter) async {
+    _adapter = adapter;
+
+    _setupAdapterListeners();
+    _setupClientListeners();
+    await _initBatteryTracking();
+
+    await _emitDevices();
+  }
+
+  /// BlueZ removes its adapter and adds it back as a new object when
+  /// bluetoothd restarts, and an adapter can also appear after start-up.
+  /// Follow both, so the app never keeps an adapter BlueZ no longer updates.
+  void _followAdapterChanges() {
+    _adapterAddedSub = _client.adapterAdded.listen((adapter) async {
+      if (_adapter != null) return;
+
+      AppLogger.i('Bluetooth adapter added: ${adapter.address}');
+      try {
+        await _useAdapter(adapter);
+      } catch (e, stack) {
+        AppLogger.e('Failed to use bluetooth adapter: $e', stack: stack);
+      }
+    });
+
+    _adapterRemovedSub = _client.adapterRemoved.listen((adapter) {
+      if (adapter.address != _adapter?.address) return;
+
+      AppLogger.i('Bluetooth adapter removed: ${adapter.address}');
+      _adapterPropsSub?.cancel();
+      _adapterPropsSub = null;
+      _adapter = null;
+
+      _powerController.add(false);
+      _discoverableController.add(false);
+      _scanningController.add(false);
+      _devicesController.add([]);
+    });
   }
 
   Future<void> _initBatteryTracking() async {
@@ -206,6 +248,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     _powerController.add(adapter.powered);
     _discoverableController.add(adapter.discoverable);
     _scanningController.add(adapter.discovering);
+    _localNameController.add(adapter.alias);
 
     _adapterPropsSub = adapter.propertiesChanged.listen((props) {
       if (props.contains('Powered')) {
@@ -230,6 +273,10 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       if (props.contains('Discovering')) {
         _scanningController.add(adapter.discovering);
+      }
+
+      if (props.contains('Alias')) {
+        _localNameController.add(adapter.alias);
       }
     });
   }
@@ -659,6 +706,8 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     _batteryObjectManager = null;
 
     await _adapterPropsSub?.cancel();
+    await _adapterAddedSub?.cancel();
+    await _adapterRemovedSub?.cancel();
     await _deviceAddedSub?.cancel();
     await _deviceRemovedSub?.cancel();
 
@@ -671,6 +720,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     await _powerController.close();
     await _discoverableController.close();
     await _scanningController.close();
+    await _localNameController.close();
     await _devicesController.close();
 
     if (_connected) {

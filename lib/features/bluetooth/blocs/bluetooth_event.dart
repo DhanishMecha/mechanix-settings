@@ -96,6 +96,14 @@ class BluetoothDiscoverableChanged extends BluetoothEvent {
   List<Object?> get props => [isDiscoverable];
 }
 
+class BluetoothLocalNameChanged extends BluetoothEvent {
+  final String name;
+  const BluetoothLocalNameChanged(this.name);
+
+  @override
+  List<Object?> get props => [name];
+}
+
 class StopBluetoothDiscovery extends BluetoothEvent {
   const StopBluetoothDiscovery();
 }

@@ -9,6 +9,8 @@ abstract class BluetoothRepository {
 
   Stream<List<BluetoothDevice>> get devicesStream;
 
+  Stream<String> get localNameStream;
+
   Future<void> init();
 
   Future<bool> isBluetoothEnabled();

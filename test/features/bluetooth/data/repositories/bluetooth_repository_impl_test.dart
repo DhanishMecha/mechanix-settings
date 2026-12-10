@@ -5,6 +5,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:bluez/bluez.dart';
 import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository_impl.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 
@@ -24,6 +25,8 @@ void main() {
   late StreamController<List<String>> adapterPropsController;
   late StreamController<BlueZDevice> deviceAddedController;
   late StreamController<BlueZDevice> deviceRemovedController;
+  late StreamController<BlueZAdapter> adapterAddedController;
+  late StreamController<BlueZAdapter> adapterRemovedController;
 
   setUpAll(() {
     registerFallbackValue(MockBlueZDevice());
@@ -63,6 +66,8 @@ void main() {
     adapterPropsController = StreamController<List<String>>.broadcast();
     deviceAddedController = StreamController<BlueZDevice>.broadcast();
     deviceRemovedController = StreamController<BlueZDevice>.broadcast();
+    adapterAddedController = StreamController<BlueZAdapter>.broadcast();
+    adapterRemovedController = StreamController<BlueZAdapter>.broadcast();
 
     when(() => mockClient.adapters).thenReturn([mockAdapter]);
     when(() => mockClient.devices).thenReturn([]);
@@ -72,8 +77,15 @@ void main() {
     when(
       () => mockClient.deviceRemoved,
     ).thenAnswer((_) => deviceRemovedController.stream);
+    when(
+      () => mockClient.adapterAdded,
+    ).thenAnswer((_) => adapterAddedController.stream);
+    when(
+      () => mockClient.adapterRemoved,
+    ).thenAnswer((_) => adapterRemovedController.stream);
     when(() => mockClient.close()).thenAnswer((_) async => {});
 
+    when(() => mockAdapter.address).thenReturn('80:A1:97:50:15:68');
     when(() => mockAdapter.powered).thenReturn(true);
     when(() => mockAdapter.discoverable).thenReturn(false);
     when(() => mockAdapter.discovering).thenReturn(false);
@@ -90,7 +102,121 @@ void main() {
     await adapterPropsController.close();
     await deviceAddedController.close();
     await deviceRemovedController.close();
+    await adapterAddedController.close();
+    await adapterRemovedController.close();
     await repository.close();
+  });
+
+  group('Adapter removed and added', () {
+    // A fresh adapter object, as BlueZ creates after bluetoothd restarts.
+    MockBlueZAdapter newAdapter({required String address}) {
+      final adapter = MockBlueZAdapter();
+      when(() => adapter.address).thenReturn(address);
+      when(() => adapter.powered).thenReturn(true);
+      when(() => adapter.discoverable).thenReturn(false);
+      when(() => adapter.discovering).thenReturn(false);
+      when(() => adapter.alias).thenReturn('cometd');
+      when(
+        () => adapter.propertiesChanged,
+      ).thenAnswer((_) => const Stream.empty());
+      when(() => adapter.setPowered(any())).thenAnswer((_) async {});
+      return adapter;
+    }
+
+    test('follows bluetoothd restarting', () async {
+      await repository.init();
+      final power = <bool>[];
+      final devices = <List<BluetoothDevice>>[];
+      repository.powerStream.listen(power.add);
+      repository.devicesStream.listen(devices.add);
+
+      // The old bluetoothd removes the adapter...
+      adapterRemovedController.add(mockAdapter);
+      await Future.delayed(Duration.zero);
+
+      expect(power, [false]);
+      expect(devices.last, isEmpty);
+
+      // ...and the new one adds it back as a new object.
+      final restarted = newAdapter(address: '80:A1:97:50:15:68');
+      adapterAddedController.add(restarted);
+      await Future.delayed(Duration.zero);
+
+      expect(power, [false, true]);
+      expect(await repository.isBluetoothEnabled(), isTrue);
+
+      // Actions now go to the new adapter object.
+      when(() => restarted.setPowered(false)).thenAnswer((_) async {
+        when(() => restarted.powered).thenReturn(false);
+      });
+      expect(await repository.togglePower(false), isTrue);
+      verify(() => restarted.setPowered(false)).called(1);
+      verifyNever(() => mockAdapter.setPowered(any()));
+    });
+
+    test('picks up an adapter that appears after start-up', () async {
+      when(() => mockClient.adapters).thenReturn([]);
+      await repository.init();
+      expect(await repository.isBluetoothEnabled(), isFalse);
+
+      adapterAddedController.add(newAdapter(address: '80:A1:97:50:15:68'));
+      await Future.delayed(Duration.zero);
+
+      expect(await repository.isBluetoothEnabled(), isTrue);
+    });
+
+    test(
+      'reports the name of an adapter that appears after start-up',
+      () async {
+        when(() => mockClient.adapters).thenReturn([]);
+        await repository.init();
+        final names = <String>[];
+        repository.localNameStream.listen(names.add);
+
+        adapterAddedController.add(newAdapter(address: '80:A1:97:50:15:68'));
+        await Future.delayed(Duration.zero);
+
+        expect(names, ['cometd']);
+      },
+    );
+
+    test('logs a failure to set up an added adapter', () async {
+      when(() => mockClient.adapters).thenReturn([]);
+      await repository.init();
+      when(() => mockClient.devices).thenThrow(Exception('D-Bus error'));
+
+      adapterAddedController.add(newAdapter(address: '80:A1:97:50:15:68'));
+      await Future.delayed(Duration.zero);
+
+      // An uncaught error here would fail the test.
+      expect(await repository.isBluetoothEnabled(), isTrue);
+    });
+
+    test('ignores another adapter being added or removed', () async {
+      await repository.init();
+      final power = <bool>[];
+      repository.powerStream.listen(power.add);
+
+      final other = newAdapter(address: '00:11:22:33:44:55');
+      adapterAddedController.add(other);
+      adapterRemovedController.add(other);
+      await Future.delayed(Duration.zero);
+
+      expect(power, isEmpty);
+      expect(await repository.isBluetoothEnabled(), isTrue);
+    });
+  });
+
+  test('reports the local name when BlueZ changes it', () async {
+    await repository.init();
+    final names = <String>[];
+    repository.localNameStream.listen(names.add);
+
+    when(() => mockAdapter.alias).thenReturn('renamed');
+    adapterPropsController.add(['Alias']);
+    await Future.delayed(Duration.zero);
+
+    expect(names, ['renamed']);
   });
 
   group('BluetoothRepositoryImpl initialization', () {

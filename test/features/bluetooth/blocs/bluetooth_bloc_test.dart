@@ -52,6 +52,9 @@ void main() {
     when(
       () => mockRepository.devicesStream,
     ).thenAnswer((_) => const Stream<List<BluetoothDevice>>.empty());
+    when(
+      () => mockRepository.localNameStream,
+    ).thenAnswer((_) => const Stream<String>.empty());
     when(() => mockRepository.close()).thenAnswer((_) async {});
 
     bluetoothBloc = BluetoothBloc(mockRepository);
@@ -93,7 +96,32 @@ void main() {
         verify(() => mockRepository.scanningStream).called(1);
         verify(() => mockRepository.discoverableStream).called(1);
         verify(() => mockRepository.devicesStream).called(1);
+        verify(() => mockRepository.localNameStream).called(1);
       },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'shows the local name the repository reports later',
+      build: () {
+        final names = StreamController<String>();
+        when(
+          () => mockRepository.localNameStream,
+        ).thenAnswer((_) => names.stream);
+        when(
+          () => mockRepository.isBluetoothEnabled(),
+        ).thenAnswer((_) async => false);
+        // No adapter yet when the app starts.
+        when(
+          () => mockRepository.getLocalDeviceName(),
+        ).thenAnswer((_) async => '');
+        when(() => mockRepository.init()).thenAnswer((_) async {
+          scheduleMicrotask(() => names.add('cometd'));
+        });
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const LoadBluetooth()),
+      wait: Duration.zero,
+      expect: () => contains(const BluetoothState(localDeviceName: 'cometd')),
     );
 
     test('initializes and triggers RefreshDeviceList if bluetooth is on', () {

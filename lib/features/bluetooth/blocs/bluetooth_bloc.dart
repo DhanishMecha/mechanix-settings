@@ -20,6 +20,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   StreamSubscription? _scanningSub;
   StreamSubscription? _discoverableSub;
   StreamSubscription<List<BluetoothDevice>>? _devicesSub;
+  StreamSubscription<String>? _localNameSub;
 
   BluetoothBloc(this._repository) : super(const BluetoothState()) {
     // User actions.
@@ -37,6 +38,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     on<BluetoothScanningChanged>(_onScanningChanged);
     on<BluetoothDiscoverableChanged>(_onDiscoverableChanged);
     on<BluetoothDevicesUpdated>(_onDevicesChanged);
+    on<BluetoothLocalNameChanged>(_onLocalNameChanged);
     on<StopBluetoothDiscovery>(_onStopBluetoothDiscovery);
   }
 
@@ -59,6 +61,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       await _scanningSub?.cancel();
       await _discoverableSub?.cancel();
       await _devicesSub?.cancel();
+      await _localNameSub?.cancel();
 
       // Listen for adapter power changes.
       _powerSub = _repository.powerStream.listen((isOn) {
@@ -87,6 +90,14 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       _devicesSub = _repository.devicesStream.listen((devices) {
         if (!isClosed) {
           add(BluetoothDevicesUpdated(devices));
+        }
+      });
+
+      // Listen for the adapter's name, which can change outside the app
+      // and is unknown until an adapter appears.
+      _localNameSub = _repository.localNameStream.listen((name) {
+        if (!isClosed) {
+          add(BluetoothLocalNameChanged(name));
         }
       });
 
@@ -375,6 +386,13 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     emit(state.copyWith(isDiscoverable: event.isDiscoverable));
   }
 
+  void _onLocalNameChanged(
+    BluetoothLocalNameChanged event,
+    Emitter<BluetoothState> emit,
+  ) {
+    emit(state.copyWith(localDeviceName: event.name));
+  }
+
   // Updates scanning indicator shown in the UI.
   void _onScanningChanged(
     BluetoothScanningChanged event,
@@ -434,6 +452,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     await _scanningSub?.cancel();
     await _discoverableSub?.cancel();
     await _devicesSub?.cancel();
+    await _localNameSub?.cancel();
 
     await _repository.close();
 
