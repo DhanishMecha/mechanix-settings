@@ -53,15 +53,6 @@ const tDiscoveredDevice = BluetoothDevice(
   macAddress: '33:44:55:66:77:88',
 );
 
-const tConnectingDevice = BluetoothDevice(
-  name: 'Connecting TV',
-  type: BluetoothDeviceType.tv,
-  isConnected: false,
-  isConnecting: true,
-  isSaved: true,
-  macAddress: '44:55:66:77:88:99',
-);
-
 Widget createBluetoothTestWidget({
   required Widget child,
   required BluetoothBloc bluetoothBloc,

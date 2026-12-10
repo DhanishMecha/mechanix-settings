@@ -191,6 +191,30 @@ void main() {
       expect(find.byType(BluetoothDeviceDetailScreen), findsOneWidget);
     });
 
+    testWidgets('tapping a connected device opens its details', (
+      WidgetTester tester,
+    ) async {
+      when(() => mockBluetoothBloc.state).thenReturn(
+        const BluetoothState(
+          isBluetoothOn: true,
+          pairedDevices: [tConnectedDevice],
+        ),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: const Scaffold(body: BluetoothBody()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(tConnectedDevice.name));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BluetoothDeviceDetailScreen), findsOneWidget);
+    });
+
     testWidgets(
       'displays My Devices section, taps device to connect and settings to navigate',
       (WidgetTester tester) async {

@@ -309,7 +309,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       isConnected: device.connected,
       isSaved: device.paired,
       macAddress: device.address,
-      batteryPercentage: device.connected && _batteryLevels.isNotEmpty
+      batteryPercentage: device.connected
           ? _batteryLevels[device.path.value]
           : null,
     );
@@ -644,9 +644,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
   BlueZDevice? _findDevice(String address) {
     try {
-      return _client.devices.firstWhere(
-        (device) => device.address == address,
-      );
+      return _client.devices.firstWhere((device) => device.address == address);
     } catch (_) {
       return null;
     }

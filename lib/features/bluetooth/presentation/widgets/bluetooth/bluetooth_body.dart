@@ -145,7 +145,8 @@ class _BluetoothBodyState extends State<BluetoothBody> {
                                   BluetoothConnectedDeviceTile(
                                     key: ValueKey(device.macAddress),
                                     device: device,
-                                    onTap: () {},
+                                    onTap: () =>
+                                        _navigateToDetails(context, device),
                                     onSettingsTap: () =>
                                         _navigateToDetails(context, device),
                                   ),
