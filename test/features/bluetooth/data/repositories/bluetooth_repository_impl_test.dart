@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:bluez/bluez.dart';
@@ -149,6 +150,49 @@ void main() {
         verify(() => mockAdapter.setPowered(true)).called(1);
       },
     );
+
+    test('togglePower waits for BlueZ to report the new power state', () {
+      fakeAsync((async) {
+        repository.init();
+        async.flushMicrotasks();
+
+        var powered = false;
+        when(() => mockAdapter.powered).thenAnswer((_) => powered);
+        when(() => mockAdapter.setPowered(true)).thenAnswer((_) async {});
+
+        bool? result;
+        repository.togglePower(true).then((value) => result = value);
+
+        // Slower than the radio usually is: still waiting, not failed.
+        async.elapse(const Duration(seconds: 1));
+        expect(result, isNull);
+
+        powered = true;
+        adapterPropsController.add(['Powered']);
+        async.flushMicrotasks();
+
+        expect(result, isTrue);
+      });
+    });
+
+    test('togglePower returns false when BlueZ never reports the change', () {
+      fakeAsync((async) {
+        repository.init();
+        async.flushMicrotasks();
+
+        when(() => mockAdapter.powered).thenReturn(false);
+        when(() => mockAdapter.setPowered(true)).thenAnswer((_) async {});
+
+        bool? result;
+        repository.togglePower(true).then((value) => result = value);
+
+        async.elapse(const Duration(seconds: 4));
+        expect(result, isNull);
+
+        async.elapse(const Duration(seconds: 1));
+        expect(result, isFalse);
+      });
+    });
 
     test('togglePower rethrows if setPowered throws', () async {
       await repository.init();
@@ -379,6 +423,34 @@ void main() {
         verify(() => mockAdapter.removeDevice(mockDevice)).called(1);
       },
     );
+
+    test('forgetDevice removes the device as soon as disconnect completes', () {
+      fakeAsync((async) {
+        final mockDevice = createMockDevice(
+          name: 'Device1',
+          alias: 'Dev1',
+          address: '11:22:33:44:55:66',
+          deviceClass: 0,
+          uuids: [],
+          connected: true,
+          paired: true,
+        );
+        when(() => mockClient.devices).thenReturn([mockDevice]);
+        when(
+          () => mockAdapter.removeDevice(mockDevice),
+        ).thenAnswer((_) async {});
+
+        repository.init();
+        async.flushMicrotasks();
+
+        repository.forgetDevice('11:22:33:44:55:66');
+        // BlueZ replies to Disconnect only once the device is disconnected,
+        // so no time has to pass before removing it.
+        async.flushMicrotasks();
+
+        verify(() => mockAdapter.removeDevice(mockDevice)).called(1);
+      });
+    });
   });
 
   group('Action failures are passed on', () {
@@ -852,6 +924,36 @@ void main() {
       expect(powerStates, contains(false));
       expect(discoverableStates, contains(true));
       expect(scanningStates, contains(true));
+    });
+
+    test('emits the device list as soon as Bluetooth powers back on', () {
+      fakeAsync((async) {
+        final mockDevice = createMockDevice(
+          name: 'Headphones',
+          alias: 'Headphones',
+          address: 'AA:BB:CC:DD:EE:FF',
+          deviceClass: 0,
+          uuids: [],
+          connected: false,
+          paired: true,
+        );
+        when(() => mockClient.devices).thenReturn([mockDevice]);
+
+        repository.init();
+        async.flushMicrotasks();
+
+        final emitted = <List<String>>[];
+        repository.devicesStream.listen(
+          (devices) => emitted.add([for (final d in devices) d.macAddress]),
+        );
+
+        when(() => mockAdapter.powered).thenReturn(true);
+        adapterPropsController.add(['Powered']);
+        async.flushMicrotasks();
+
+        expect(emitted, isNotEmpty);
+        expect(emitted.last, ['AA:BB:CC:DD:EE:FF']);
+      });
     });
   });
 

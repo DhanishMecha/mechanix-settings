@@ -12,6 +12,9 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   static const _batteryInterface = 'org.bluez.Battery1';
   static const _batteryPercentageProperty = 'Percentage';
 
+  /// How long to wait for BlueZ to report a requested power change.
+  static const _powerChangeTimeout = Duration(seconds: 5);
+
   final BlueZClient? _injectedClient;
   final DBusRemoteObjectManager? _injectedBatteryObjectManager;
   late BlueZClient _client;
@@ -207,10 +210,8 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         _powerController.add(powered);
 
         if (powered) {
-          Future.delayed(const Duration(milliseconds: 500), () {
-            _setupClientListeners();
-            _emitDevices();
-          });
+          _setupClientListeners();
+          _emitDevices();
         } else {
           _devicesController.add([]);
           _scanningController.add(false);
@@ -469,10 +470,26 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     }
 
     try {
-      await adapter.setPowered(enable);
+      // Listen before asking, so the change cannot be missed.
+      final poweredChanged = Completer<void>();
+      final subscription = adapter.propertiesChanged.listen((_) {
+        if (adapter.powered == enable && !poweredChanged.isCompleted) {
+          poweredChanged.complete();
+        }
+      });
 
-      // Wait for BlueZ to update the property.
-      await Future.delayed(const Duration(milliseconds: 300));
+      try {
+        await adapter.setPowered(enable);
+
+        if (adapter.powered != enable) {
+          await poweredChanged.future.timeout(_powerChangeTimeout);
+        }
+      } on TimeoutException {
+        AppLogger.e('Timed out waiting for bluetooth power to change');
+      } finally {
+        // Cancelling a broadcast subscription takes effect at once.
+        unawaited(subscription.cancel());
+      }
 
       AppLogger.i('Bluetooth power updated. powered=${adapter.powered}');
 
@@ -655,11 +672,10 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         throw Exception('Bluetooth adapter not available');
       }
 
-      // Disconnect before removing device
+      // Disconnect before removing device. BlueZ replies to Disconnect only
+      // once the device is disconnected, so no extra wait is needed.
       if (device.connected) {
         await device.disconnect();
-
-        await Future.delayed(const Duration(milliseconds: 500));
       }
 
       await _adapter!.removeDevice(device);
