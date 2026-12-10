@@ -6,6 +6,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 
 class MockBluetoothRepository extends Mock implements BluetoothRepository {}
@@ -16,7 +17,6 @@ void main() {
 
   final testDevice = const BluetoothDevice(
     name: 'Test Device',
-    deviceName: 'Test Device',
     type: BluetoothDeviceType.mobile,
     macAddress: '11:22:33:44:55:66',
     isSaved: false,
@@ -25,7 +25,6 @@ void main() {
 
   final testSavedDevice = const BluetoothDevice(
     name: 'Saved Device',
-    deviceName: 'Saved Device',
     type: BluetoothDeviceType.headphones,
     macAddress: 'AA:BB:CC:DD:EE:FF',
     isSaved: true,
@@ -427,6 +426,136 @@ void main() {
           pairedDevices: [testSavedDevice],
           discoveredDevices: [testDevice],
         ),
+      ],
+    );
+  });
+
+  group('Action failures', () {
+    TypeMatcher<BluetoothState> failure(
+      BluetoothErrorType type, [
+      Map<String, dynamic>? data,
+    ]) {
+      var matcher = isA<BluetoothState>().having(
+        (s) => s.error?.type,
+        'error.type',
+        type,
+      );
+      if (data != null) {
+        matcher = matcher.having((s) => s.error?.data, 'error.data', data);
+      }
+      return matcher;
+    }
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'pairing cancelled by the user stops the loader without an error',
+      build: () {
+        when(
+          () => mockRepository.pairDevice(any()),
+        ).thenThrow(const BluetoothPairingCancelledException());
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(ConnectToDeviceEvent(testDevice)),
+      expect: () => [
+        BluetoothState(connectingDevices: {testDevice.macAddress}),
+        const BluetoothState(connectingDevices: {}),
+      ],
+      verify: (_) {
+        verifyNever(() => mockRepository.connectToDevice(any()));
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'disconnect failure emits disconnectFailed with the device name',
+      build: () {
+        when(
+          () => mockRepository.disconnectFromDevice(any()),
+        ).thenThrow(Exception('Disconnect failed'));
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(DisconnectFromDeviceEvent(testSavedDevice)),
+      expect: () => [
+        failure(BluetoothErrorType.disconnectFailed, {
+          'deviceName': testSavedDevice.name,
+        }),
+      ],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'forget failure emits forgetFailed with the device name',
+      build: () {
+        when(
+          () => mockRepository.forgetDevice(any()),
+        ).thenThrow(Exception('Forget failed'));
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(ForgetDeviceEvent(testSavedDevice)),
+      expect: () => [
+        failure(BluetoothErrorType.forgetFailed, {
+          'deviceName': testSavedDevice.name,
+        }),
+      ],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'power toggle failure emits powerToggleFailed with the requested state',
+      build: () {
+        when(
+          () => mockRepository.togglePower(any()),
+        ).thenThrow(Exception('Power failed'));
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const ToggleBluetoothPower(false)),
+      expect: () => [
+        failure(BluetoothErrorType.powerToggleFailed, {'isOn': false}),
+      ],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'discoverable failure emits discoverableFailed',
+      build: () {
+        when(
+          () => mockRepository.setDiscoverable(any()),
+        ).thenThrow(Exception('Discoverable failed'));
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const ToggleBluetoothDiscoverable(true)),
+      expect: () => [failure(BluetoothErrorType.discoverableFailed)],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'rename failure keeps the old name and emits renameFailed',
+      seed: () => const BluetoothState(localDeviceName: 'OldName'),
+      build: () {
+        when(
+          () => mockRepository.updateLocalDeviceName(any()),
+        ).thenThrow(Exception('Rename failed'));
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const RenameLocalDeviceEvent('NewName')),
+      expect: () => [
+        failure(
+          BluetoothErrorType.renameFailed,
+        ).having((s) => s.localDeviceName, 'localDeviceName', 'OldName'),
+      ],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'the same failure twice in a row is emitted again',
+      build: () {
+        when(
+          () => mockRepository.disconnectFromDevice(any()),
+        ).thenThrow(Exception('Disconnect failed'));
+        return bluetoothBloc;
+      },
+      act: (bloc) async {
+        bloc.add(DisconnectFromDeviceEvent(testSavedDevice));
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(DisconnectFromDeviceEvent(testSavedDevice));
+      },
+      expect: () => [
+        failure(BluetoothErrorType.disconnectFailed),
+        isA<BluetoothState>().having((s) => s.error, 'error', isNull),
+        failure(BluetoothErrorType.disconnectFailed),
       ],
     );
   });

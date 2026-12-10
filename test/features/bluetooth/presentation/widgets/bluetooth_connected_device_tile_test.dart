@@ -37,20 +37,11 @@ void main() {
     testWidgets('renders correct icon for different device types', (
       WidgetTester tester,
     ) async {
-      const typesToTest = [
-        BluetoothDeviceType.mobile,
-        BluetoothDeviceType.speaker,
-        BluetoothDeviceType.computer,
-        BluetoothDeviceType.car,
-        BluetoothDeviceType.tv,
-        BluetoothDeviceType.headphones,
-        BluetoothDeviceType.unknown,
-      ];
+      const typesToTest = BluetoothDeviceType.values;
 
       for (final type in typesToTest) {
         final device = BluetoothDevice(
           name: '${type.name} Device',
-          deviceName: '${type.name} Device',
           type: type,
           isConnected: true,
         );
@@ -204,6 +195,38 @@ void main() {
                 SettingIcons.setting,
       );
       expect(settingsButtonFinder, findsNothing);
+    });
+
+    testWidgets('shows battery percentage when reported', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          child: BluetoothConnectedDeviceTile(
+            device: tConnectedDevice.copyWith(batteryPercentage: 72),
+            onTap: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('72%'), findsOneWidget);
+    });
+
+    testWidgets('hides battery percentage when not reported', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          child: BluetoothConnectedDeviceTile(
+            device: tConnectedDevice,
+            onTap: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('%'), findsNothing);
     });
   });
 }

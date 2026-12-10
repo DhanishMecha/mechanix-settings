@@ -5,6 +5,7 @@ import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_event.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_state.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 
 import '../../../core/utils/app_logger.dart';
 
@@ -122,10 +123,22 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     ToggleBluetoothPower event,
     Emitter<BluetoothState> emit,
   ) async {
+    _clearError(emit);
+
     try {
       await _repository.togglePower(event.isEnabled);
     } catch (e, stackTrace) {
       AppLogger.e('Failed to toggle bluetooth: $e', stack: stackTrace);
+
+      emit(
+        state.copyWith(
+          error: BluetoothFailure(
+            type: BluetoothErrorType.powerToggleFailed,
+            message: e.toString(),
+            data: {'isOn': event.isEnabled},
+          ),
+        ),
+      );
     }
   }
 
@@ -133,10 +146,21 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     ToggleBluetoothDiscoverable event,
     Emitter<BluetoothState> emit,
   ) async {
+    _clearError(emit);
+
     try {
       await _repository.setDiscoverable(event.isDiscoverable);
     } catch (e, stackTrace) {
       AppLogger.e('Failed to toggle discoverable: $e', stack: stackTrace);
+
+      emit(
+        state.copyWith(
+          error: BluetoothFailure(
+            type: BluetoothErrorType.discoverableFailed,
+            message: e.toString(),
+          ),
+        ),
+      );
     }
   }
 
@@ -191,6 +215,12 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       }
 
       add(CompletePairingEvent(event.device));
+    } on BluetoothPairingCancelledException {
+      // The user cancelled or rejected pairing: stop the loader, no error.
+      final updatedConnecting = {...state.connectingDevices}
+        ..remove(macAddress);
+
+      emit(state.copyWith(connectingDevices: updatedConnecting));
     } catch (e, stackTrace) {
       AppLogger.e(
         'Failed to connect to bluetooth device: $e',
@@ -256,12 +286,24 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     DisconnectFromDeviceEvent event,
     Emitter<BluetoothState> emit,
   ) async {
+    _clearError(emit);
+
     try {
       await _repository.disconnectFromDevice(event.device.macAddress);
     } catch (e, stackTrace) {
       AppLogger.e(
         'Failed to disconnect bluetooth device: $e',
         stack: stackTrace,
+      );
+
+      emit(
+        state.copyWith(
+          error: BluetoothFailure(
+            type: BluetoothErrorType.disconnectFailed,
+            message: e.toString(),
+            data: {'deviceName': event.device.name},
+          ),
+        ),
       );
     }
   }
@@ -270,10 +312,22 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     ForgetDeviceEvent event,
     Emitter<BluetoothState> emit,
   ) async {
+    _clearError(emit);
+
     try {
       await _repository.forgetDevice(event.device.macAddress);
     } catch (e, stackTrace) {
       AppLogger.e('Failed to forget bluetooth device: $e', stack: stackTrace);
+
+      emit(
+        state.copyWith(
+          error: BluetoothFailure(
+            type: BluetoothErrorType.forgetFailed,
+            message: e.toString(),
+            data: {'deviceName': event.device.name},
+          ),
+        ),
+      );
     }
   }
 
@@ -281,11 +335,28 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     RenameLocalDeviceEvent event,
     Emitter<BluetoothState> emit,
   ) async {
+    _clearError(emit);
+
     try {
       await _repository.updateLocalDeviceName(event.name);
       emit(state.copyWith(localDeviceName: event.name));
     } catch (e, stackTrace) {
       AppLogger.e('Failed to rename bluetooth device: $e', stack: stackTrace);
+
+      emit(
+        state.copyWith(
+          error: BluetoothFailure(
+            type: BluetoothErrorType.renameFailed,
+            message: e.toString(),
+          ),
+        ),
+      );
+    }
+  }
+
+  void _clearError(Emitter<BluetoothState> emit) {
+    if (state.error != null) {
+      emit(state.copyWith(error: null));
     }
   }
 
@@ -312,7 +383,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
           pairedDevices: [],
           discoveredDevices: [],
           connectingDevices: {},
-          connectedDeviceName: null,
         ),
       );
 
@@ -387,20 +457,10 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     final updatedConnecting = {...state.connectingDevices}
       ..removeWhere(connectedMacs.contains);
 
-    String? connectedName;
-
-    for (final device in paired) {
-      if (device.isConnected) {
-        connectedName = device.name;
-        break;
-      }
-    }
-
     emit(
       state.copyWith(
         pairedDevices: paired,
         discoveredDevices: discovered,
-        connectedDeviceName: connectedName,
         connectingDevices: updatedConnecting,
       ),
     );
@@ -417,7 +477,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     }
   }
 
-  /// Releases stream subscriptions, timers, and Bluetooth resources.
+  /// Releases stream subscriptions and Bluetooth resources.
   @override
   Future<void> close() async {
     await _powerSub?.cancel();

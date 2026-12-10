@@ -39,7 +39,6 @@ void main() {
       registerFallbackValue(
         const BluetoothDevice(
           name: 'Fallback Device',
-          deviceName: 'Fallback Device',
           type: BluetoothDeviceType.unknown,
         ),
       );
@@ -241,7 +240,6 @@ void main() {
       // Emit connected device, paired device, and discovered device
       const connectedDevice = BluetoothDevice(
         name: 'Connected Audio',
-        deviceName: 'Connected Audio',
         type: BluetoothDeviceType.headphones,
         macAddress: '11:11:11:11:11:11',
         isSaved: true,
@@ -249,7 +247,6 @@ void main() {
       );
       const pairedDevice = BluetoothDevice(
         name: 'Paired Phone',
-        deviceName: 'Paired Phone',
         type: BluetoothDeviceType.mobile,
         macAddress: '22:22:22:22:22:22',
         isSaved: true,
@@ -257,7 +254,6 @@ void main() {
       );
       const discoveredDevice = BluetoothDevice(
         name: 'Nearby Speaker',
-        deviceName: 'Nearby Speaker',
         type: BluetoothDeviceType.speaker,
         macAddress: '33:33:33:33:33:33',
         isSaved: false,
@@ -556,7 +552,6 @@ void main() {
 
         const pairedDevice = BluetoothDevice(
           name: 'Paired Phone',
-          deviceName: 'Paired Phone',
           type: BluetoothDeviceType.mobile,
           macAddress: '22:22:22:22:22:22',
           isSaved: true,
@@ -564,7 +559,6 @@ void main() {
         );
         const discoveredDevice = BluetoothDevice(
           name: 'Nearby Speaker',
-          deviceName: 'Nearby Speaker',
           type: BluetoothDeviceType.speaker,
           macAddress: '33:33:33:33:33:33',
           isSaved: false,
@@ -573,7 +567,6 @@ void main() {
 
         const connectedDevice = BluetoothDevice(
           name: 'Connected Audio',
-          deviceName: 'Connected Audio',
           type: BluetoothDeviceType.headphones,
           macAddress: '11:11:11:11:11:11',
           isSaved: true,
@@ -649,7 +642,6 @@ void main() {
         // Emit connected device and paired disconnected device
         const connectedDevice = BluetoothDevice(
           name: 'Connected Audio',
-          deviceName: 'Connected Audio',
           type: BluetoothDeviceType.headphones,
           macAddress: '11:11:11:11:11:11',
           isSaved: true,
@@ -657,7 +649,6 @@ void main() {
         );
         const pairedDevice = BluetoothDevice(
           name: 'Paired Phone',
-          deviceName: 'Paired Phone',
           type: BluetoothDeviceType.mobile,
           macAddress: '22:22:22:22:22:22',
           isSaved: true,
@@ -880,7 +871,6 @@ void main() {
 
       const discoveredDevice = BluetoothDevice(
         name: 'Failing Device',
-        deviceName: 'Failing Device',
         type: BluetoothDeviceType.unknown,
         macAddress: '44:44:44:44:44:44',
         isSaved: false,

@@ -48,6 +48,11 @@ class SettingIcons {
   static const String monitor = 'assets/images/monitor.png';
   static const String headphone = 'assets/images/headphone.png';
   static const String speaker = 'assets/images/speaker.png';
+  static const String keyboard = 'assets/images/keyboard.png';
+  static const String mouse = 'assets/images/mouse.png';
+  static const String gamepad = 'assets/images/gamepad.png';
+  static const String watch = 'assets/images/watch.png';
+  static const String earbuds = 'assets/images/earbuds.png';
   static const String television = 'assets/images/television.png';
   static const String mobile = 'assets/images/mobile.png';
   static const String edit = 'assets/images/edit.png';
@@ -56,5 +61,6 @@ class SettingIcons {
   static const String caretUp = 'assets/images/caret_up.png';
   static const String manageNetwork = 'assets/images/manage_network.png';
   static const String copy = 'assets/images/copy.png';
+  static const String sunIcon = 'assets/images/sun.png';
   static const String micIcon = 'assets/images/mic.png';
 }

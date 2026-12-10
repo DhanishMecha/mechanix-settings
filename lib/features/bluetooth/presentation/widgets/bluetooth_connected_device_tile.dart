@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mechanix_settings/core/constants/icons.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
+import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
 class BluetoothConnectedDeviceTile extends StatelessWidget {
@@ -18,7 +19,9 @@ class BluetoothConnectedDeviceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final batteryPercentage = device.batteryPercentage;
 
     return MechanixListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
@@ -37,9 +40,9 @@ class BluetoothConnectedDeviceTile extends StatelessWidget {
       ],
       label: Text(
         device.name,
-        style: Theme.of(
-          context,
-        ).textTheme.titleLarge!.copyWith(color: colorScheme.onSurface),
+        style: theme.textTheme.titleLarge!.copyWith(
+          color: colorScheme.onSurface,
+        ),
         overflow: TextOverflow.ellipsis,
         maxLines: 1,
       ),
@@ -51,6 +54,14 @@ class BluetoothConnectedDeviceTile extends StatelessWidget {
             child: CircularProgressIndicator(
               strokeWidth: 2,
               valueColor: AlwaysStoppedAnimation<Color>(colorScheme.onSurface),
+            ),
+          ),
+
+        if (batteryPercentage != null && !device.isConnecting)
+          Text(
+            AppLocalizations.of(context)!.batteryPercentage(batteryPercentage),
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
 

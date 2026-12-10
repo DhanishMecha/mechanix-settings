@@ -376,6 +376,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get forgetDevice => 'Forget Device';
 
   @override
+  String forgetDevicePrompt(String name) {
+    return 'Forget “$name”?';
+  }
+
+  @override
+  String get forgetDeviceDescription =>
+      'This device will be removed from your saved Bluetooth devices.';
+
+  @override
   String get connectionRequest => 'Connection request';
 
   @override
@@ -444,6 +453,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tv => 'TV';
 
   @override
+  String get keyboardType => 'Keyboard';
+
+  @override
+  String get mouseType => 'Mouse';
+
+  @override
+  String get gamepadType => 'Gamepad';
+
+  @override
+  String get watchType => 'Watch';
+
+  @override
+  String get earbudsType => 'Earbuds';
+
+  @override
+  String get macAddress => 'MAC address';
+
+  @override
   String get cancel => 'Cancel';
 
   @override
@@ -501,6 +528,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String bluetoothPairingFailedWithName(String deviceName) {
     return 'Failed to pair with $deviceName';
   }
+
+  @override
+  String bluetoothDisconnectFailedWithName(String deviceName) {
+    return 'Failed to disconnect from $deviceName';
+  }
+
+  @override
+  String bluetoothForgetFailedWithName(String deviceName) {
+    return 'Failed to forget $deviceName';
+  }
+
+  @override
+  String get bluetoothTurnOnFailed => 'Failed to turn on Bluetooth';
+
+  @override
+  String get bluetoothTurnOffFailed => 'Failed to turn off Bluetooth';
+
+  @override
+  String get bluetoothVisibilityFailed =>
+      'Failed to change Bluetooth visibility';
+
+  @override
+  String get bluetoothRenameFailed => 'Failed to rename this device';
 
   @override
   String get deviceNameLimit => 'Device name cannot exceed 30 characters';
@@ -920,28 +970,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get brightness => 'Brightness';
 
   @override
-  String get autoBrightness => 'Auto brightness';
+  String get autoBrightness => 'Auto Brightness';
 
   @override
-  String get screenOffTime => 'Screen off time';
+  String get screenOffTime => 'Screen Off Time';
 
   @override
-  String get displaySettings => 'Settings / Display';
+  String get displaySettings => 'Display';
 
   @override
-  String get screenOffTenSeconds => '10 s';
+  String get screenOffTenSeconds => '10 seconds';
 
   @override
-  String get screenOffThirtySeconds => '30 s';
+  String get screenOffThirtySeconds => '30 seconds';
 
   @override
-  String get screenOffOneMinute => '1 m';
+  String get screenOffOneMinute => '1 minute';
 
   @override
-  String get screenOffTwoMinutes => '2 m';
+  String get screenOffTwoMinutes => '2 minutes';
 
   @override
-  String get screenOffFiveMinutes => '5 m';
+  String get screenOffFiveMinutes => '5 minutes';
 
   @override
   String get screenOffNever => 'Never';

@@ -7,6 +7,11 @@ enum BluetoothDeviceType {
   computer,
   tv,
   car,
+  keyboard,
+  mouse,
+  gamepad,
+  watch,
+  earbuds,
   unknown,
 }
 
@@ -19,6 +24,11 @@ extension BluetoothDeviceTypeExtension on BluetoothDeviceType {
       BluetoothDeviceType.headphones => SettingIcons.headphone,
       BluetoothDeviceType.speaker => SettingIcons.speaker,
       BluetoothDeviceType.tv => SettingIcons.television,
+      BluetoothDeviceType.keyboard => SettingIcons.keyboard,
+      BluetoothDeviceType.mouse => SettingIcons.mouse,
+      BluetoothDeviceType.gamepad => SettingIcons.gamepad,
+      BluetoothDeviceType.watch => SettingIcons.watch,
+      BluetoothDeviceType.earbuds => SettingIcons.earbuds,
       BluetoothDeviceType.unknown => SettingIcons.devices,
     };
   }

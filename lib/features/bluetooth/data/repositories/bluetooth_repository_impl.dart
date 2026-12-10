@@ -1,18 +1,44 @@
 import 'dart:async';
 
 import 'package:bluez/bluez.dart';
+import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/core/utils/app_logger.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository.dart';
 
 class BluetoothRepositoryImpl implements BluetoothRepository {
+  static const _batteryInterface = 'org.bluez.Battery1';
+  static const _batteryPercentageProperty = 'Percentage';
+
   final BlueZClient? _injectedClient;
+  final DBusRemoteObjectManager? _injectedBatteryObjectManager;
   late BlueZClient _client;
   BlueZAdapter? _adapter;
   bool _connected = false;
 
-  BluetoothRepositoryImpl({BlueZClient? client}) : _injectedClient = client;
+  /// System bus owned by this repository (null when a client is injected).
+  /// Shared by [BlueZClient] and battery tracking so only one D-Bus
+  /// connection is opened.
+  DBusClient? _bus;
+
+  /// `org.bluez` object manager used to track `org.bluez.Battery1`, which the
+  /// bluez package receives but does not expose.
+  DBusRemoteObjectManager? _batteryObjectManager;
+  StreamSubscription<DBusSignal>? _batterySub;
+
+  /// Battery percentage keyed by BlueZ device object path.
+  final Map<String, int> _batteryLevels = {};
+
+  /// [client] and [batteryObjectManager] are injectable for tests. When a
+  /// client is injected without a battery object manager, battery tracking
+  /// is disabled.
+  BluetoothRepositoryImpl({
+    BlueZClient? client,
+    DBusRemoteObjectManager? batteryObjectManager,
+  }) : _injectedClient = client,
+       _injectedBatteryObjectManager = batteryObjectManager;
 
   final _powerController = StreamController<bool>.broadcast();
   final _discoverableController = StreamController<bool>.broadcast();
@@ -46,9 +72,20 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     if (_connected) return;
 
     try {
-      _client = _injectedClient ?? BlueZClient();
-      if (_injectedClient == null) {
+      final injectedClient = _injectedClient;
+      if (injectedClient != null) {
+        _client = injectedClient;
+        _batteryObjectManager = _injectedBatteryObjectManager;
+      } else {
+        final bus = DBusClient.system();
+        _bus = bus;
+        _client = BlueZClient(bus: bus);
         await _client.connect();
+        _batteryObjectManager = DBusRemoteObjectManager(
+          bus,
+          name: 'org.bluez',
+          path: DBusObjectPath('/'),
+        );
       }
       _connected = true;
 
@@ -61,6 +98,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       _setupAdapterListeners();
       _setupClientListeners();
+      await _initBatteryTracking();
 
       await _emitDevices();
     } catch (e, stackTrace) {
@@ -68,7 +106,86 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         'Failed to initialize Bluetooth repository: $e',
         stack: stackTrace,
       );
+
+      // Release the bus if connecting failed so a later retry starts clean.
+      if (!_connected) {
+        await _bus?.close();
+        _bus = null;
+        _batteryObjectManager = null;
+      }
     }
+  }
+
+  Future<void> _initBatteryTracking() async {
+    final manager = _batteryObjectManager;
+    if (manager == null || _batterySub != null) return;
+
+    try {
+      // Subscribe before reading the snapshot so no change is missed.
+      _batterySub = manager.signals.listen(
+        _onBatterySignal,
+        onError: (Object e, StackTrace stack) {
+          AppLogger.e('Bluetooth battery signal error: $e', stack: stack);
+        },
+      );
+
+      final objects = await manager.getManagedObjects();
+      objects.forEach((path, interfaces) {
+        final level = _readBatteryPercentage(interfaces[_batteryInterface]);
+        if (level != null) {
+          _batteryLevels[path.value] = level;
+        }
+      });
+    } catch (e, stack) {
+      AppLogger.e(
+        'Failed to initialize bluetooth battery tracking: $e',
+        stack: stack,
+      );
+    }
+  }
+
+  void _onBatterySignal(DBusSignal signal) {
+    try {
+      final bool changed;
+
+      if (signal is DBusObjectManagerInterfacesAddedSignal) {
+        final level = _readBatteryPercentage(
+          signal.interfacesAndProperties[_batteryInterface],
+        );
+        changed =
+            level != null && _setBatteryLevel(signal.changedPath.value, level);
+      } else if (signal is DBusObjectManagerInterfacesRemovedSignal) {
+        changed =
+            signal.interfaces.contains(_batteryInterface) &&
+            _batteryLevels.remove(signal.changedPath.value) != null;
+      } else if (signal is DBusPropertiesChangedSignal &&
+          signal.propertiesInterface == _batteryInterface) {
+        final level = _readBatteryPercentage(signal.changedProperties);
+        changed = level != null && _setBatteryLevel(signal.path.value, level);
+      } else {
+        return;
+      }
+
+      if (changed) {
+        _emitDevices();
+      }
+    } catch (e, stack) {
+      AppLogger.e(
+        'Failed to handle bluetooth battery signal: $e',
+        stack: stack,
+      );
+    }
+  }
+
+  bool _setBatteryLevel(String path, int level) {
+    if (_batteryLevels[path] == level) return false;
+    _batteryLevels[path] = level;
+    return true;
+  }
+
+  int? _readBatteryPercentage(Map<String, DBusValue>? properties) {
+    final value = properties?[_batteryPercentageProperty];
+    return value is DBusByte ? value.value.clamp(0, 100) : null;
   }
 
   void _setupAdapterListeners() {
@@ -173,8 +290,49 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         ? device.alias
         : device.address;
 
-    final deviceName = name;
+    return BluetoothDevice(
+      name: name,
+      type: _typeFromAppearance(device.appearance) ?? _typeFromClass(device),
+      isConnected: device.connected,
+      isSaved: device.paired,
+      macAddress: device.address,
+      batteryPercentage: device.connected && _batteryLevels.isNotEmpty
+          ? _batteryLevels[device.path.value]
+          : null,
+    );
+  }
 
+  static BluetoothDeviceType? _typeFromAppearance(int appearance) {
+    if (appearance == 0) return null;
+
+    final category = appearance >> 6;
+    final subcategory = appearance & 0x3F;
+
+    return switch (category) {
+      0x001 => BluetoothDeviceType.mobile,
+      0x002 => BluetoothDeviceType.computer,
+      0x003 => BluetoothDeviceType.watch,
+      // Human Interface Device
+      0x00F => switch (subcategory) {
+        0x01 => BluetoothDeviceType.keyboard,
+        0x02 => BluetoothDeviceType.mouse,
+        0x03 || 0x04 => BluetoothDeviceType.gamepad, // joystick, gamepad
+        _ => null, // tablet, pen, remote, ... keep generic
+      },
+      // Audio Sink
+      0x021 => BluetoothDeviceType.speaker,
+      // Wearable Audio Device
+      0x025 => switch (subcategory) {
+        0x01 => BluetoothDeviceType.earbuds,
+        0x02 || 0x03 || 0x04 => BluetoothDeviceType.headphones,
+        _ => null,
+      },
+      _ => null,
+    };
+  }
+
+  /// Maps the classic Class of Device, falling back to advertised services.
+  BluetoothDeviceType _typeFromClass(BlueZDevice device) {
     final majorClass = (device.deviceClass >> 8) & 0x1F;
     final minorClass = (device.deviceClass >> 2) & 0x3F;
 
@@ -189,6 +347,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     final hasHandsFree = uuids.any((u) => u.contains('111e'));
     final hasAvRemote = uuids.any((u) => u.contains('110e'));
     final hasPnP = uuids.any((u) => u.contains('1200'));
+    final hasHid = uuids.any((u) => u.contains('1124') || u.contains('1812'));
 
     BluetoothDeviceType type = BluetoothDeviceType.unknown;
 
@@ -205,14 +364,18 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       // Audio / Video
       case 0x04: // Audio / Video
-        // Prefer advertised audio services because many Bluetooth
-        // speakers report an incorrect device class.
-        if (hasAudioSink) {
-          type = BluetoothDeviceType.speaker;
-          break;
-        }
-
         switch (minorClass) {
+          case 0x01: // Wearable headset
+          case 0x02: // Hands-free
+          case 0x06: // Headphones
+            type = BluetoothDeviceType.headphones;
+            break;
+
+          case 0x05: // Loudspeaker
+          case 0x0A: // HiFi audio
+            type = BluetoothDeviceType.speaker;
+            break;
+
           case 0x08:
             type = BluetoothDeviceType.car;
             break;
@@ -221,23 +384,33 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
             type = BluetoothDeviceType.tv;
             break;
 
-          case 0x05:
-          case 0x0A:
-            type = BluetoothDeviceType.speaker;
-            break;
-
-          case 0x01:
-          case 0x02:
-          case 0x06:
-            type = BluetoothDeviceType.headphones;
-            break;
-
           default:
+            // Unspecified or other minor class: call support means
+            // headphones, audio-only means speaker.
             if (hasHeadset || hasHandsFree) {
               type = BluetoothDeviceType.headphones;
-            } else if (hasAudioSource || hasAvRemote) {
+            } else if (hasAudioSink || hasAudioSource || hasAvRemote) {
               type = BluetoothDeviceType.speaker;
             }
+        }
+        break;
+
+      // Peripheral
+      case 0x05:
+        final subtype = minorClass & 0x0F;
+        if (subtype == 0x01 || subtype == 0x02) {
+          type = BluetoothDeviceType.gamepad; // joystick, gamepad
+        } else if (minorClass & 0x10 != 0) {
+          type = BluetoothDeviceType.keyboard; // includes keyboard+mouse combos
+        } else if (minorClass & 0x20 != 0) {
+          type = BluetoothDeviceType.mouse;
+        }
+        break;
+
+      // Wearable
+      case 0x07:
+        if (minorClass == 0x01) {
+          type = BluetoothDeviceType.watch; // wristwatch
         }
         break;
 
@@ -247,21 +420,15 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
           type = BluetoothDeviceType.headphones;
         } else if (hasAudioSink || hasAudioSource || hasAvRemote) {
           type = BluetoothDeviceType.speaker;
-        } else if (hasPnP) {
+        } else if (hasPnP && !hasHid) {
+          // Input devices also advertise PnP; don't show them as computers.
           type = BluetoothDeviceType.computer;
         } else {
           type = BluetoothDeviceType.unknown;
         }
     }
 
-    return BluetoothDevice(
-      name: name,
-      deviceName: deviceName,
-      type: type,
-      isConnected: device.connected,
-      isSaved: device.paired,
-      macAddress: device.address,
-    );
+    return type;
   }
 
   @override
@@ -288,8 +455,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     final adapter = await getBluezAdapter();
 
     if (adapter == null) {
-      AppLogger.e('Bluetooth adapter not found');
-      return false;
+      throw Exception('Bluetooth adapter not found');
     }
 
     AppLogger.i(
@@ -313,7 +479,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       return adapter.powered == enable;
     } catch (e, stack) {
       AppLogger.e('Failed to toggle bluetooth power: $e', stack: stack);
-      return false;
+      rethrow;
     }
   }
 
@@ -392,12 +558,41 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       await device.pair();
 
+      await _ensureTrusted(device);
+
       AppLogger.i('Pair request completed for ${device.address}');
+    } on DBusMethodResponseException catch (e, stack) {
+      if (_pairingCancelledErrors.contains(e.errorName)) {
+        AppLogger.i('Pairing cancelled for $addressOrName (${e.errorName})');
+        throw const BluetoothPairingCancelledException();
+      }
+      AppLogger.e('Failed to pair bluetooth device: $e', stack: stack);
+      rethrow;
     } catch (e, stack) {
       AppLogger.e('Failed to pair bluetooth device: $e', stack: stack);
       rethrow;
     }
   }
+
+  /// Marks [device] trusted so it can reconnect and use its services
+  /// without asking the agent again. A failure is logged, not thrown:
+  /// the pairing itself has already succeeded.
+  Future<void> _ensureTrusted(BlueZDevice device) async {
+    if (device.trusted) return;
+
+    try {
+      await device.setTrusted(true);
+      AppLogger.i('Marked bluetooth device as trusted: ${device.address}');
+    } catch (e, stack) {
+      AppLogger.e('Failed to trust bluetooth device: $e', stack: stack);
+    }
+  }
+
+  /// BlueZ errors raised when the user cancels or rejects pairing.
+  static const _pairingCancelledErrors = {
+    'org.bluez.Error.AuthenticationCanceled',
+    'org.bluez.Error.AuthenticationRejected',
+  };
 
   @override
   Future<void> connectToDevice(String addressOrName) async {
@@ -431,8 +626,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       final device = _findDevice(addressOrName);
 
       if (device == null) {
-        AppLogger.e('Disconnect failed. Device not found: $addressOrName');
-        return;
+        throw Exception('Device not found: $addressOrName');
       }
 
       await device.disconnect();
@@ -442,6 +636,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       );
     } catch (e, stack) {
       AppLogger.e('Failed to disconnect bluetooth device: $e', stack: stack);
+      rethrow;
     }
   }
 
@@ -453,13 +648,11 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       final device = _findDevice(addressOrName);
 
       if (device == null) {
-        AppLogger.e('Forget failed. Device not found: $addressOrName');
-        return;
+        throw Exception('Device not found: $addressOrName');
       }
 
       if (_adapter == null) {
-        AppLogger.e('Bluetooth adapter not available');
-        return;
+        throw Exception('Bluetooth adapter not available');
       }
 
       // Disconnect before removing device
@@ -474,6 +667,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       AppLogger.i('Forgot bluetooth device: ${device.address}');
     } catch (e, stack) {
       AppLogger.e('Failed to forget bluetooth device: $e', stack: stack);
+      rethrow;
     }
   }
 
@@ -486,8 +680,8 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     final displayName = (alias != null && alias.isNotEmpty)
         ? alias
         : (name != null && name.isNotEmpty)
-            ? name
-            : 'comet';
+        ? name
+        : 'comet';
 
     AppLogger.i('Local bluetooth device name: $displayName');
 
@@ -500,8 +694,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       await _ensureConnected();
 
       if (_adapter == null) {
-        AppLogger.e('Bluetooth adapter not available');
-        return;
+        throw Exception('Bluetooth adapter not available');
       }
 
       await _adapter!.setAlias(name);
@@ -509,6 +702,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       AppLogger.i('Updated local bluetooth device name to "$name"');
     } catch (e, stack) {
       AppLogger.e('Failed to update bluetooth device name: $e', stack: stack);
+      rethrow;
     }
   }
 
@@ -518,8 +712,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       await _ensureConnected();
 
       if (_adapter == null) {
-        AppLogger.e('Bluetooth adapter not available');
-        return;
+        throw Exception('Bluetooth adapter not available');
       }
 
       await _adapter!.setDiscoverable(discoverable);
@@ -527,6 +720,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       AppLogger.i('Bluetooth discoverable set to $discoverable');
     } catch (e, stack) {
       AppLogger.e('Failed to set bluetooth discoverable: $e', stack: stack);
+      rethrow;
     }
   }
 
@@ -545,6 +739,11 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
   @override
   Future<void> close() async {
+    await _batterySub?.cancel();
+    _batterySub = null;
+    _batteryLevels.clear();
+    _batteryObjectManager = null;
+
     await _adapterPropsSub?.cancel();
     await _deviceAddedSub?.cancel();
     await _deviceRemovedSub?.cancel();
@@ -563,6 +762,10 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     if (_connected) {
       await _client.close();
     }
+
+    // BlueZClient does not close a bus it was given, so close our own.
+    await _bus?.close();
+    _bus = null;
 
     _connected = false;
     _adapter = null;
