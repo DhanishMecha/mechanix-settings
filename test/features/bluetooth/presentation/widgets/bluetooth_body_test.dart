@@ -9,6 +9,7 @@ import 'package:mechanix_settings/features/bluetooth/presentation/screens/about_
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_device_detail.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth/bluetooth_body.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_connected_device_tile.dart';
+import 'package:mechanix_settings/l10n/app_localizations.dart';
 import '../helpers/bluetooth_test_helpers.dart';
 
 void main() {
@@ -267,6 +268,49 @@ void main() {
         expect(find.byType(BluetoothDeviceDetailScreen), findsOneWidget);
       },
     );
+
+    testWidgets('section headers show their title and device count', (
+      WidgetTester tester,
+    ) async {
+      when(() => mockBluetoothBloc.state).thenReturn(
+        BluetoothState(
+          isBluetoothOn: true,
+          pairedDevices: const [tPairedDevice],
+          discoveredDevices: [
+            tDiscoveredDevice,
+            tDiscoveredDevice.copyWith(macAddress: 'AA:BB:CC:DD:EE:01'),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: const Scaffold(body: BluetoothBody()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(BluetoothBody)),
+      )!;
+      final myDevices = find.byKey(const ValueKey('my_devices'));
+      final otherDevices = find.byKey(const ValueKey('other_devices'));
+
+      for (final (section, title, count) in [
+        (myDevices, l10n.myDevices, '[01]'),
+        (otherDevices, l10n.otherDevices, '[02]'),
+      ]) {
+        expect(
+          find.descendant(of: section, matching: find.text(title)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: section, matching: find.text(count)),
+          findsOneWidget,
+        );
+      }
+    });
 
     testWidgets('shows connecting spinners from connectingDevices', (
       WidgetTester tester,

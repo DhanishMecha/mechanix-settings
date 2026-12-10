@@ -15,14 +15,9 @@ import 'package:mechanix_settings/features/bluetooth/presentation/widgets/blueto
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
-class BluetoothBody extends StatefulWidget {
+class BluetoothBody extends StatelessWidget {
   const BluetoothBody({super.key});
 
-  @override
-  State<BluetoothBody> createState() => _BluetoothBodyState();
-}
-
-class _BluetoothBodyState extends State<BluetoothBody> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -170,10 +165,6 @@ class _BluetoothBodyState extends State<BluetoothBody> {
                           ),
                           builder: (context, myDevices) {
                             final devices = myDevices.items;
-                            final countStr = devices.length.toString().padLeft(
-                              2,
-                              '0',
-                            );
 
                             return MechanixExpandableListTile(
                               key: const ValueKey('my_devices'),
@@ -186,43 +177,9 @@ class _BluetoothBodyState extends State<BluetoothBody> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const MechanixDivider(space: 0),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          l10n.myDevices,
-                                          style: context.textTheme.titleLarge
-                                              ?.copyWith(
-                                                color: context
-                                                    .colorScheme
-                                                    .onSecondaryFixed,
-                                                fontWeight: FontWeight.w400,
-                                              ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Transform.translate(
-                                          offset: const Offset(0, -4),
-                                          child: Text(
-                                            '[$countStr]',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: context
-                                                      .colorScheme
-                                                      .onSecondaryFixed,
-                                                  fontWeight: FontWeight.w400,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  _SectionLabel(
+                                    title: l10n.myDevices,
+                                    count: devices.length,
                                   ),
                                   const MechanixDivider(space: 0),
                                 ],
@@ -259,7 +216,6 @@ class _BluetoothBodyState extends State<BluetoothBody> {
                           ),
                           builder: (context, data) {
                             final (scanning, count) = data;
-                            final countStr = count.toString().padLeft(2, '0');
 
                             return MechanixExpandableListTile(
                               key: const ValueKey('other_devices'),
@@ -271,41 +227,9 @@ class _BluetoothBodyState extends State<BluetoothBody> {
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          l10n.otherDevices,
-                                          style: context.textTheme.titleLarge
-                                              ?.copyWith(
-                                                color: context
-                                                    .colorScheme
-                                                    .onSecondaryFixed,
-                                                fontWeight: FontWeight.w400,
-                                              ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Transform.translate(
-                                          offset: const Offset(0, -4),
-                                          child: Text(
-                                            '[$countStr]',
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: context
-                                                      .colorScheme
-                                                      .onSecondaryFixed,
-                                                  fontWeight: FontWeight.w400,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  _SectionLabel(
+                                    title: l10n.otherDevices,
+                                    count: count,
                                   ),
                                 ],
                               ),
@@ -420,6 +344,47 @@ class _BluetoothBodyState extends State<BluetoothBody> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const AboutDeviceScreen()));
+  }
+}
+
+/// A section title with its device count, e.g. "My devices [02]".
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel({required this.title, required this.count});
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colorScheme.onSecondaryFixed;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: context.textTheme.titleLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Transform.translate(
+            offset: const Offset(0, -4),
+            child: Text(
+              '[${count.toString().padLeft(2, '0')}]',
+              style: context.textTheme.bodySmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

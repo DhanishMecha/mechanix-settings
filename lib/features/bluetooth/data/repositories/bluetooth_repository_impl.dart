@@ -15,6 +15,12 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   /// How long to wait for BlueZ to report a requested power change.
   static const _powerChangeTimeout = Duration(seconds: 5);
 
+  /// A MAC address with `:` or `-`, the name an unnamed device ends up with:
+  /// BlueZ's default alias, or the address fallback in [_mapToBluetoothDevice].
+  static final _macAddressPattern = RegExp(
+    r'^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$',
+  );
+
   final BlueZClient? _injectedClient;
   final DBusRemoteObjectManager? _injectedBatteryObjectManager;
   late BlueZClient _client;
@@ -280,13 +286,12 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     }
 
     final devices = <BluetoothDevice>[];
-    final macRegex = RegExp(r'^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$');
 
     for (final device in _client.devices) {
       final mapped = _mapToBluetoothDevice(device);
 
       // Ignore anonymous scanned devices that only expose MAC address.
-      if (!mapped.isSaved && macRegex.hasMatch(mapped.name)) {
+      if (!mapped.isSaved && _macAddressPattern.hasMatch(mapped.name)) {
         continue;
       }
 
