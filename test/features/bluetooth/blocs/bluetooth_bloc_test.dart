@@ -101,6 +101,36 @@ void main() {
     );
 
     blocTest<BluetoothBloc, BluetoothState>(
+      'shows the devices the repository reports while it initializes',
+      build: () {
+        // Broadcast, like the repository: events with no listener are lost.
+        final devices = StreamController<List<BluetoothDevice>>.broadcast();
+        when(
+          () => mockRepository.devicesStream,
+        ).thenAnswer((_) => devices.stream);
+        when(() => mockRepository.init()).thenAnswer((_) async {
+          devices.add([testDevice, testSavedDevice]);
+        });
+        when(
+          () => mockRepository.isBluetoothEnabled(),
+        ).thenAnswer((_) async => false);
+        when(
+          () => mockRepository.getLocalDeviceName(),
+        ).thenAnswer((_) async => 'comet');
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const LoadBluetooth()),
+      wait: Duration.zero,
+      expect: () => contains(
+        isA<BluetoothState>().having(
+          (state) => state.discoveredDevices,
+          'discoveredDevices',
+          [testDevice],
+        ),
+      ),
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
       'shows the local name the repository reports later',
       build: () {
         final names = StreamController<String>();

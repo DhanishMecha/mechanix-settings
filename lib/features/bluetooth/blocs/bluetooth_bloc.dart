@@ -54,8 +54,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     Emitter<BluetoothState> emit,
   ) async {
     try {
-      await _repository.init();
-
       // Cancel old subscriptions first
       await _powerSub?.cancel();
       await _scanningSub?.cancel();
@@ -100,6 +98,10 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
           add(BluetoothLocalNameChanged(name));
         }
       });
+
+      // Initialize after subscribing: the repository reports the first
+      // state, including devices BlueZ already knows, while it initializes.
+      await _repository.init();
 
       final isPowered = await _repository.isBluetoothEnabled();
       final localDeviceName = await _repository.getLocalDeviceName();
