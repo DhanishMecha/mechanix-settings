@@ -266,11 +266,6 @@ void main() {
               (s) => s.error?.type,
               'error.type',
               BluetoothErrorType.pairingFailed,
-            )
-            .having(
-              (s) => s.error?.message,
-              'error.message',
-              contains('Pair fail'),
             ),
       ],
     );

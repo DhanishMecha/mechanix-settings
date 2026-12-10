@@ -33,8 +33,6 @@ void main() {
     required String name,
     required String alias,
     required String address,
-    required int deviceClass,
-    required List<BlueZUUID> uuids,
     required bool connected,
     required bool paired,
     bool trusted = false,
@@ -44,8 +42,6 @@ void main() {
     when(() => mockDevice.name).thenReturn(name);
     when(() => mockDevice.alias).thenReturn(alias);
     when(() => mockDevice.address).thenReturn(address);
-    when(() => mockDevice.deviceClass).thenReturn(deviceClass);
-    when(() => mockDevice.uuids).thenReturn(uuids);
     when(() => mockDevice.connected).thenReturn(connected);
     when(() => mockDevice.paired).thenReturn(paired);
     when(() => mockDevice.trusted).thenReturn(trusted);
@@ -280,8 +276,6 @@ void main() {
         name: 'Device1',
         alias: 'Dev1',
         address: '11:22:33:44:55:66',
-        deviceClass: 0,
-        uuids: [],
         connected: false,
         paired: false,
       );
@@ -298,8 +292,6 @@ void main() {
         name: 'Headphones',
         alias: '',
         address: 'AA:BB:CC:DD:EE:FF',
-        deviceClass: 0,
-        uuids: [],
         connected: false,
         paired: false,
         trusted: trusted,
@@ -368,8 +360,6 @@ void main() {
         name: 'Device1',
         alias: 'Dev1',
         address: '11:22:33:44:55:66',
-        deviceClass: 0,
-        uuids: [],
         connected: false,
         paired: false,
       );
@@ -386,8 +376,6 @@ void main() {
         name: 'Device1',
         alias: 'Dev1',
         address: '11:22:33:44:55:66',
-        deviceClass: 0,
-        uuids: [],
         connected: true,
         paired: true,
       );
@@ -406,8 +394,6 @@ void main() {
           name: 'Device1',
           alias: 'Dev1',
           address: '11:22:33:44:55:66',
-          deviceClass: 0,
-          uuids: [],
           connected: true,
           paired: true,
         );
@@ -430,8 +416,6 @@ void main() {
           name: 'Device1',
           alias: 'Dev1',
           address: '11:22:33:44:55:66',
-          deviceClass: 0,
-          uuids: [],
           connected: true,
           paired: true,
         );
@@ -458,8 +442,6 @@ void main() {
       name: 'Device1',
       alias: 'Dev1',
       address: '11:22:33:44:55:66',
-      deviceClass: 0,
-      uuids: [],
       connected: true,
       paired: true,
     );
@@ -594,8 +576,6 @@ void main() {
         name: 'Device',
         alias: '',
         address: 'AA:BB:CC:DD:EE:FF',
-        deviceClass: 0,
-        uuids: [],
         connected: false,
         paired: true,
         icon: icon,
@@ -640,8 +620,6 @@ void main() {
           name: '11:22:33:44:55:66',
           alias: '',
           address: '11:22:33:44:55:66',
-          deviceClass: 0,
-          uuids: [],
           connected: false,
           paired: false, // Unsaved
         );
@@ -698,8 +676,6 @@ void main() {
           name: 'Headphones',
           alias: 'Headphones',
           address: 'AA:BB:CC:DD:EE:FF',
-          deviceClass: 0,
-          uuids: [],
           connected: false,
           paired: true,
         );
@@ -732,8 +708,6 @@ void main() {
           name: 'Headphones',
           alias: 'Headphones',
           address: 'AA:BB:CC:DD:EE:FF',
-          deviceClass: 0,
-          uuids: [],
           connected: false,
           paired: true,
         );
@@ -821,8 +795,6 @@ void main() {
         name: 'Headphones',
         alias: '',
         address: 'AA:BB:CC:DD:EE:FF',
-        deviceClass: 0x240404,
-        uuids: [],
         connected: connected,
         paired: true,
       );

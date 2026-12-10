@@ -441,9 +441,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unknownType => 'Unknown';
 
   @override
-  String get car => 'Car';
-
-  @override
   String get headphones => 'Headphones';
 
   @override
@@ -460,12 +457,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gamepadType => 'Gamepad';
-
-  @override
-  String get watchType => 'Watch';
-
-  @override
-  String get earbudsType => 'Earbuds';
 
   @override
   String get penType => 'Pen';

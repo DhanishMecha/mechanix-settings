@@ -41,9 +41,6 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
       case BluetoothDeviceType.tv:
         return l10n.tv;
 
-      case BluetoothDeviceType.car:
-        return l10n.car;
-
       case BluetoothDeviceType.keyboard:
         return l10n.keyboardType;
 
@@ -52,12 +49,6 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
 
       case BluetoothDeviceType.gamepad:
         return l10n.gamepadType;
-
-      case BluetoothDeviceType.watch:
-        return l10n.watchType;
-
-      case BluetoothDeviceType.earbuds:
-        return l10n.earbudsType;
 
       case BluetoothDeviceType.pen:
         return l10n.penType;

@@ -14,13 +14,12 @@ enum BluetoothErrorType {
 
 class BluetoothFailure extends Equatable {
   final BluetoothErrorType type;
-  final String? message;
   final Map<String, dynamic>? data;
 
-  const BluetoothFailure({required this.type, this.message, this.data});
+  const BluetoothFailure({required this.type, this.data});
 
   @override
-  List<Object?> get props => [type, message, data];
+  List<Object?> get props => [type, data];
 }
 
 class BluetoothState extends Equatable {

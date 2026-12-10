@@ -892,12 +892,6 @@ abstract class AppLocalizations {
   /// **'Unknown'**
   String get unknownType;
 
-  /// No description provided for @car.
-  ///
-  /// In en, this message translates to:
-  /// **'Car'**
-  String get car;
-
   /// No description provided for @headphones.
   ///
   /// In en, this message translates to:
@@ -933,18 +927,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Gamepad'**
   String get gamepadType;
-
-  /// No description provided for @watchType.
-  ///
-  /// In en, this message translates to:
-  /// **'Watch'**
-  String get watchType;
-
-  /// No description provided for @earbudsType.
-  ///
-  /// In en, this message translates to:
-  /// **'Earbuds'**
-  String get earbudsType;
 
   /// No description provided for @penType.
   ///

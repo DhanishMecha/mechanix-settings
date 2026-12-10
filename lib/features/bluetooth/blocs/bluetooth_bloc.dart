@@ -134,7 +134,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
         state.copyWith(
           error: BluetoothFailure(
             type: BluetoothErrorType.powerToggleFailed,
-            message: e.toString(),
             data: {'isOn': event.isEnabled},
           ),
         ),
@@ -155,9 +154,8 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
 
       emit(
         state.copyWith(
-          error: BluetoothFailure(
+          error: const BluetoothFailure(
             type: BluetoothErrorType.discoverableFailed,
-            message: e.toString(),
           ),
         ),
       );
@@ -235,7 +233,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
           connectingDevices: updatedConnecting,
           error: BluetoothFailure(
             type: BluetoothErrorType.pairingFailed,
-            message: e.toString(),
             data: {'deviceName': event.device.name},
           ),
         ),
@@ -274,7 +271,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
           connectingDevices: updatedConnecting,
           error: BluetoothFailure(
             type: BluetoothErrorType.connectionFailed,
-            message: e.toString(),
             data: {'deviceName': event.device.name},
           ),
         ),
@@ -300,7 +296,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
         state.copyWith(
           error: BluetoothFailure(
             type: BluetoothErrorType.disconnectFailed,
-            message: e.toString(),
             data: {'deviceName': event.device.name},
           ),
         ),
@@ -323,7 +318,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
         state.copyWith(
           error: BluetoothFailure(
             type: BluetoothErrorType.forgetFailed,
-            message: e.toString(),
             data: {'deviceName': event.device.name},
           ),
         ),
@@ -345,9 +339,8 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
 
       emit(
         state.copyWith(
-          error: BluetoothFailure(
+          error: const BluetoothFailure(
             type: BluetoothErrorType.renameFailed,
-            message: e.toString(),
           ),
         ),
       );
