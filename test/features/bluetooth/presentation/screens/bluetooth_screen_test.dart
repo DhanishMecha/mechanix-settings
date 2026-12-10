@@ -266,35 +266,6 @@ void main() {
       expect(find.text(expectedMsg), findsOneWidget);
     });
 
-    testWidgets('shows snackbar on unknown error', (WidgetTester tester) async {
-      const initial = BluetoothState(isBluetoothOn: true);
-      const withError = BluetoothState(
-        isBluetoothOn: true,
-        error: BluetoothFailure(type: BluetoothErrorType.unknown),
-      );
-
-      whenListen(
-        mockBluetoothBloc,
-        Stream.fromIterable([withError]),
-        initialState: initial,
-      );
-
-      await tester.pumpWidget(
-        createBluetoothTestWidget(
-          bluetoothBloc: mockBluetoothBloc,
-          child: const BluetoothScreen(),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      final context = tester.element(find.byType(BluetoothScreen));
-      final l10n = AppLocalizations.of(context)!;
-      final expectedMsg = l10n.unknownError;
-
-      expect(find.text(expectedMsg), findsOneWidget);
-    });
-
     final newFailureCases =
         <
           ({

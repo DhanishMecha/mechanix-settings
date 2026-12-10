@@ -105,9 +105,6 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
               case BluetoothErrorType.renameFailed:
                 message = l10n.bluetoothRenameFailed;
                 break;
-              case BluetoothErrorType.unknown:
-                message = l10n.unknownError;
-                break;
             }
 
             MechanixSnackbar.text(

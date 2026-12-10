@@ -9,7 +9,6 @@ enum BluetoothErrorType {
   powerToggleFailed,
   discoverableFailed,
   renameFailed,
-  unknown,
 }
 
 class BluetoothFailure extends Equatable {
