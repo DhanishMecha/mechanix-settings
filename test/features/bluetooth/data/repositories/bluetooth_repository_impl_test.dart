@@ -366,7 +366,7 @@ void main() {
       when(() => mockClient.devices).thenReturn([mockDevice]);
 
       await repository.init();
-      await repository.connectToDevice('Dev1');
+      await repository.connectToDevice('11:22:33:44:55:66');
 
       verify(() => mockDevice.connect()).called(1);
     });
@@ -382,9 +382,33 @@ void main() {
       when(() => mockClient.devices).thenReturn([mockDevice]);
 
       await repository.init();
-      await repository.disconnectFromDevice('Device1');
+      await repository.disconnectFromDevice('11:22:33:44:55:66');
 
       verify(() => mockDevice.disconnect()).called(1);
+    });
+
+    test('finds devices by MAC address only, not by name', () async {
+      final namedLikeMac = createMockDevice(
+        name: '11:22:33:44:55:66',
+        alias: '11:22:33:44:55:66',
+        address: 'AA:BB:CC:DD:EE:FF',
+        connected: false,
+        paired: true,
+      );
+      final target = createMockDevice(
+        name: 'Headphones',
+        alias: 'Headphones',
+        address: '11:22:33:44:55:66',
+        connected: false,
+        paired: true,
+      );
+      when(() => mockClient.devices).thenReturn([namedLikeMac, target]);
+
+      await repository.init();
+      await repository.connectToDevice('11:22:33:44:55:66');
+
+      verify(() => target.connect()).called(1);
+      verifyNever(() => namedLikeMac.connect());
     });
 
     test(

@@ -23,13 +23,13 @@ abstract class BluetoothRepository {
 
   Future<List<BluetoothDevice>> getPairedDevices();
 
-  Future<void> pairDevice(String addressOrName);
+  Future<void> pairDevice(String address);
 
-  Future<void> connectToDevice(String addressOrName);
+  Future<void> connectToDevice(String address);
 
-  Future<void> disconnectFromDevice(String addressOrName);
+  Future<void> disconnectFromDevice(String address);
 
-  Future<void> forgetDevice(String addressOrName);
+  Future<void> forgetDevice(String address);
 
   Future<String> getLocalDeviceName();
 

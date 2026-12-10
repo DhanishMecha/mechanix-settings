@@ -461,14 +461,14 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   }
 
   @override
-  Future<void> pairDevice(String addressOrName) async {
+  Future<void> pairDevice(String address) async {
     try {
       await _ensureConnected();
 
-      final device = _findDevice(addressOrName);
+      final device = _findDevice(address);
 
       if (device == null) {
-        throw Exception('Device not found: $addressOrName');
+        throw Exception('Device not found: $address');
       }
 
       AppLogger.i(
@@ -482,7 +482,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       AppLogger.i('Pair request completed for ${device.address}');
     } on DBusMethodResponseException catch (e, stack) {
       if (_pairingCancelledErrors.contains(e.errorName)) {
-        AppLogger.i('Pairing cancelled for $addressOrName (${e.errorName})');
+        AppLogger.i('Pairing cancelled for $address (${e.errorName})');
         throw const BluetoothPairingCancelledException();
       }
       AppLogger.e('Failed to pair bluetooth device: $e', stack: stack);
@@ -514,14 +514,14 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   };
 
   @override
-  Future<void> connectToDevice(String addressOrName) async {
+  Future<void> connectToDevice(String address) async {
     try {
       await _ensureConnected();
 
-      final device = _findDevice(addressOrName);
+      final device = _findDevice(address);
 
       if (device == null) {
-        throw Exception('Device not found: $addressOrName');
+        throw Exception('Device not found: $address');
       }
 
       AppLogger.i(
@@ -538,14 +538,14 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   }
 
   @override
-  Future<void> disconnectFromDevice(String addressOrName) async {
+  Future<void> disconnectFromDevice(String address) async {
     try {
       await _ensureConnected();
 
-      final device = _findDevice(addressOrName);
+      final device = _findDevice(address);
 
       if (device == null) {
-        throw Exception('Device not found: $addressOrName');
+        throw Exception('Device not found: $address');
       }
 
       await device.disconnect();
@@ -560,14 +560,14 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   }
 
   @override
-  Future<void> forgetDevice(String addressOrName) async {
+  Future<void> forgetDevice(String address) async {
     try {
       await _ensureConnected();
 
-      final device = _findDevice(addressOrName);
+      final device = _findDevice(address);
 
       if (device == null) {
-        throw Exception('Device not found: $addressOrName');
+        throw Exception('Device not found: $address');
       }
 
       if (_adapter == null) {
@@ -642,13 +642,10 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     }
   }
 
-  BlueZDevice? _findDevice(String addressOrName) {
+  BlueZDevice? _findDevice(String address) {
     try {
       return _client.devices.firstWhere(
-        (device) =>
-            device.address == addressOrName ||
-            device.name == addressOrName ||
-            device.alias == addressOrName,
+        (device) => device.address == address,
       );
     } catch (_) {
       return null;
