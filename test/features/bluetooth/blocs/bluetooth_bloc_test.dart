@@ -271,17 +271,6 @@ void main() {
     );
   });
 
-  group('CancelPairingEvent', () {
-    blocTest<BluetoothBloc, BluetoothState>(
-      'removes device from connecting list',
-      seed: () =>
-          const BluetoothState(connectingDevices: {'11:22:33:44:55:66'}),
-      build: () => bluetoothBloc,
-      act: (bloc) => bloc.add(CancelPairingEvent(testDevice)),
-      expect: () => [const BluetoothState(connectingDevices: {})],
-    );
-  });
-
   group('CompletePairingEvent', () {
     blocTest<BluetoothBloc, BluetoothState>(
       'calls connectToDevice on repository',

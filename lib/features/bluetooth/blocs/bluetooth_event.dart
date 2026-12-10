@@ -48,12 +48,6 @@ class ForgetDeviceEvent extends BluetoothEvent {
   List<Object?> get props => [device];
 }
 
-class CancelPairingEvent extends BluetoothEvent {
-  final BluetoothDevice device;
-
-  const CancelPairingEvent(this.device);
-}
-
 class CompletePairingEvent extends BluetoothEvent {
   final BluetoothDevice device;
   const CompletePairingEvent(this.device);

@@ -30,7 +30,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     on<ConnectToDeviceEvent>(_onConnectToDevice);
     on<DisconnectFromDeviceEvent>(_onDisconnectFromDevice);
     on<ForgetDeviceEvent>(_onForgetDevice);
-    on<CancelPairingEvent>(_onCancelPairing);
     on<CompletePairingEvent>(_onCompletePairing);
     on<RenameLocalDeviceEvent>(_onRenameLocalDevice);
 
@@ -240,16 +239,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     }
   }
 
-  Future<void> _onCancelPairing(
-    CancelPairingEvent event,
-    Emitter<BluetoothState> emit,
-  ) async {
-    final updatedConnecting = {...state.connectingDevices}
-      ..remove(event.device.macAddress);
-
-    emit(state.copyWith(connectingDevices: updatedConnecting));
-  }
-
   /// Completes the connection after pairing.
   ///
   /// BlueZ will later emit device property changes through
@@ -339,9 +328,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
 
       emit(
         state.copyWith(
-          error: const BluetoothFailure(
-            type: BluetoothErrorType.renameFailed,
-          ),
+          error: const BluetoothFailure(type: BluetoothErrorType.renameFailed),
         ),
       );
     }
@@ -419,24 +406,10 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     BluetoothDevicesUpdated event,
     Emitter<BluetoothState> emit,
   ) {
-    final paired = event.devices.where((device) => device.isSaved).map((
-      device,
-    ) {
-      final connected = device.isConnected;
-
-      return device.copyWith(
-        isConnecting:
-            state.connectingDevices.contains(device.macAddress) && !connected,
-      );
-    }).toList();
-
-    final discovered = event.devices.where((device) => !device.isSaved).map((
-      device,
-    ) {
-      return device.copyWith(
-        isConnecting: state.connectingDevices.contains(device.macAddress),
-      );
-    }).toList();
+    final paired = event.devices.where((device) => device.isSaved).toList();
+    final discovered = event.devices
+        .where((device) => !device.isSaved)
+        .toList();
 
     final connectedMacs = paired
         .where((device) => device.isConnected)

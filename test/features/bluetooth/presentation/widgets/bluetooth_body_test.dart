@@ -244,6 +244,43 @@ void main() {
       },
     );
 
+    testWidgets('shows connecting spinners from connectingDevices', (
+      WidgetTester tester,
+    ) async {
+      // The devices themselves are not marked as connecting: the spinner
+      // comes from the bloc's connectingDevices set.
+      when(() => mockBluetoothBloc.state).thenReturn(
+        BluetoothState(
+          isBluetoothOn: true,
+          pairedDevices: const [tPairedDevice],
+          discoveredDevices: const [tDiscoveredDevice],
+          connectingDevices: {
+            tPairedDevice.macAddress,
+            tDiscoveredDevice.macAddress,
+          },
+        ),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: const Scaffold(body: BluetoothBody()),
+        ),
+      );
+      await tester.pump();
+
+      for (final device in [tPairedDevice, tDiscoveredDevice]) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey(device.macAddress)),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+          reason: '${device.name} should show a spinner',
+        );
+      }
+    });
+
     testWidgets(
       'displays Other Devices with scanning indicator when isScanning is true',
       (WidgetTester tester) async {
