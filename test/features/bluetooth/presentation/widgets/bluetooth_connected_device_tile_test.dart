@@ -86,32 +86,6 @@ void main() {
       expect(tapped, isTrue);
     });
 
-    testWidgets('shows progress indicator and disables tap when connecting', (
-      WidgetTester tester,
-    ) async {
-      var tapped = false;
-      final connectingDevice = tConnectedDevice.copyWith(isConnecting: true);
-
-      await tester.pumpWidget(
-        createTestWidget(
-          child: BluetoothConnectedDeviceTile(
-            device: connectingDevice,
-            onTap: () {
-              tapped = true;
-            },
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-      await tester.tap(find.text(connectingDevice.name));
-      await tester.pump();
-
-      expect(tapped, isFalse);
-    });
-
     testWidgets(
       'renders settings icon button and triggers onSettingsTap when saved',
       (WidgetTester tester) async {

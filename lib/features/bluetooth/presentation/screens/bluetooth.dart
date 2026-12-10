@@ -14,7 +14,6 @@ class BluetoothScreen extends StatefulWidget {
 }
 
 class _BluetoothScreenState extends State<BluetoothScreen> {
-  final ScrollController _breadcrumbController = ScrollController();
   late final BluetoothBloc _bloc;
 
   @override
@@ -32,7 +31,6 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
   @override
   void dispose() {
     _bloc.add(const StopBluetoothDiscovery());
-    _breadcrumbController.dispose();
     super.dispose();
   }
 

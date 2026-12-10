@@ -25,7 +25,7 @@ class BluetoothConnectedDeviceTile extends StatelessWidget {
 
     return MechanixListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-      onTap: device.isConnecting ? null : onTap,
+      onTap: onTap,
       leadingWidgets: [
         ImageIcon(
           const AssetImage(SettingIcons.ellipse),
@@ -47,17 +47,7 @@ class BluetoothConnectedDeviceTile extends StatelessWidget {
         maxLines: 1,
       ),
       trailingWidgets: [
-        if (device.isConnecting)
-          SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(colorScheme.onSurface),
-            ),
-          ),
-
-        if (batteryPercentage != null && !device.isConnecting)
+        if (batteryPercentage != null)
           Text(
             AppLocalizations.of(context)!.batteryPercentage(batteryPercentage),
             style: theme.textTheme.bodyLarge?.copyWith(
