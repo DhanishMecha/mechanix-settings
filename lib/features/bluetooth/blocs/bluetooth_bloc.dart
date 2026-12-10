@@ -130,33 +130,55 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     }
   }
 
+  /// Moves the switch at once, so it does not jump back while BlueZ
+  /// applies the change, and moves it back if the change fails.
+  ///
+  /// Turning Bluetooth on here also makes this device discoverable, until
+  /// BlueZ's DiscoverableTimeout (180 s by default) ends it.
   Future<void> _onToggleBluetoothPower(
     ToggleBluetoothPower event,
     Emitter<BluetoothState> emit,
   ) async {
-    _clearError(emit);
+    emit(state.copyWith(isBluetoothOn: event.isEnabled, error: null));
 
     try {
-      await _repository.togglePower(event.isEnabled);
+      if (await _repository.togglePower(event.isEnabled)) {
+        if (event.isEnabled) await _makeDiscoverable();
+        return;
+      }
     } catch (e, stackTrace) {
       AppLogger.e('Failed to toggle bluetooth: $e', stack: stackTrace);
+    }
 
-      emit(
-        state.copyWith(
-          error: BluetoothFailure(
-            type: BluetoothErrorType.powerToggleFailed,
-            data: {'isOn': event.isEnabled},
-          ),
+    emit(
+      state.copyWith(
+        isBluetoothOn: !event.isEnabled,
+        error: BluetoothFailure(
+          type: BluetoothErrorType.powerToggleFailed,
+          data: {'isOn': event.isEnabled},
         ),
+      ),
+    );
+  }
+
+  /// Bluetooth is already on at this point, so a failure is only logged.
+  Future<void> _makeDiscoverable() async {
+    try {
+      await _repository.setDiscoverable(true);
+    } catch (e, stackTrace) {
+      AppLogger.e(
+        'Failed to make bluetooth discoverable: $e',
+        stack: stackTrace,
       );
     }
   }
 
+  /// Moves the switch at once, and moves it back if the change fails.
   Future<void> _onToggleBluetoothDiscoverable(
     ToggleBluetoothDiscoverable event,
     Emitter<BluetoothState> emit,
   ) async {
-    _clearError(emit);
+    emit(state.copyWith(isDiscoverable: event.isDiscoverable, error: null));
 
     try {
       await _repository.setDiscoverable(event.isDiscoverable);
@@ -165,6 +187,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
 
       emit(
         state.copyWith(
+          isDiscoverable: !event.isDiscoverable,
           error: const BluetoothFailure(
             type: BluetoothErrorType.discoverableFailed,
           ),

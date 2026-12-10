@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bluez/bluez.dart';
+import 'package:collection/collection.dart';
 import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/core/utils/app_logger.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
@@ -691,11 +692,9 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   }
 
   BlueZDevice? _findDevice(String address) {
-    try {
-      return _client.devices.firstWhere((device) => device.address == address);
-    } catch (_) {
-      return null;
-    }
+    return _client.devices.firstWhereOrNull(
+      (device) => device.address == address,
+    );
   }
 
   @override

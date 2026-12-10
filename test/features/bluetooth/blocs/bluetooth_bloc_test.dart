@@ -217,6 +217,100 @@ void main() {
         verify(() => mockRepository.togglePower(true)).called(1);
       },
     );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'moves the switch at once, before BlueZ confirms',
+      build: () {
+        when(
+          () => mockRepository.togglePower(true),
+        ).thenAnswer((_) async => true);
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const ToggleBluetoothPower(true)),
+      expect: () => [const BluetoothState(isBluetoothOn: true)],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'makes the device discoverable once Bluetooth turns on',
+      build: () {
+        when(
+          () => mockRepository.togglePower(true),
+        ).thenAnswer((_) async => true);
+        when(
+          () => mockRepository.setDiscoverable(true),
+        ).thenAnswer((_) async {});
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const ToggleBluetoothPower(true)),
+      verify: (_) {
+        verify(() => mockRepository.setDiscoverable(true)).called(1);
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'leaves discoverable alone when turning Bluetooth off',
+      build: () {
+        when(
+          () => mockRepository.togglePower(false),
+        ).thenAnswer((_) async => true);
+        return bluetoothBloc;
+      },
+      seed: () => const BluetoothState(isBluetoothOn: true),
+      act: (bloc) => bloc.add(const ToggleBluetoothPower(false)),
+      verify: (_) {
+        verifyNever(() => mockRepository.setDiscoverable(any()));
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'leaves discoverable alone when Bluetooth fails to turn on',
+      build: () {
+        when(
+          () => mockRepository.togglePower(true),
+        ).thenAnswer((_) async => false);
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const ToggleBluetoothPower(true)),
+      verify: (_) {
+        verifyNever(() => mockRepository.setDiscoverable(any()));
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'keeps Bluetooth on when making it discoverable fails',
+      build: () {
+        when(
+          () => mockRepository.togglePower(true),
+        ).thenAnswer((_) async => true);
+        when(
+          () => mockRepository.setDiscoverable(true),
+        ).thenThrow(Exception('D-Bus error'));
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const ToggleBluetoothPower(true)),
+      expect: () => [const BluetoothState(isBluetoothOn: true)],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'moves the switch back when BlueZ does not confirm in time',
+      build: () {
+        when(
+          () => mockRepository.togglePower(true),
+        ).thenAnswer((_) async => false);
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const ToggleBluetoothPower(true)),
+      expect: () => [
+        const BluetoothState(isBluetoothOn: true),
+        isA<BluetoothState>()
+            .having((s) => s.isBluetoothOn, 'isBluetoothOn', false)
+            .having(
+              (s) => s.error?.type,
+              'error.type',
+              BluetoothErrorType.powerToggleFailed,
+            ),
+      ],
+    );
   });
 
   group('ToggleBluetoothDiscoverable', () {
@@ -232,6 +326,18 @@ void main() {
       verify: (_) {
         verify(() => mockRepository.setDiscoverable(true)).called(1);
       },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'moves the switch at once, before BlueZ confirms',
+      build: () {
+        when(
+          () => mockRepository.setDiscoverable(true),
+        ).thenAnswer((_) async {});
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const ToggleBluetoothDiscoverable(true)),
+      expect: () => [const BluetoothState(isDiscoverable: true)],
     );
   });
 
@@ -548,9 +654,13 @@ void main() {
         ).thenThrow(Exception('Power failed'));
         return bluetoothBloc;
       },
+      seed: () => const BluetoothState(isBluetoothOn: true),
       act: (bloc) => bloc.add(const ToggleBluetoothPower(false)),
       expect: () => [
-        failure(BluetoothErrorType.powerToggleFailed, {'isOn': false}),
+        const BluetoothState(isBluetoothOn: false),
+        failure(BluetoothErrorType.powerToggleFailed, {
+          'isOn': false,
+        }).having((s) => s.isBluetoothOn, 'isBluetoothOn', true),
       ],
     );
 
@@ -563,7 +673,12 @@ void main() {
         return bluetoothBloc;
       },
       act: (bloc) => bloc.add(const ToggleBluetoothDiscoverable(true)),
-      expect: () => [failure(BluetoothErrorType.discoverableFailed)],
+      expect: () => [
+        const BluetoothState(isDiscoverable: true),
+        failure(
+          BluetoothErrorType.discoverableFailed,
+        ).having((s) => s.isDiscoverable, 'isDiscoverable', false),
+      ],
     );
 
     blocTest<BluetoothBloc, BluetoothState>(
