@@ -12,6 +12,9 @@ enum BluetoothDeviceType {
   gamepad,
   watch,
   earbuds,
+  pen,
+  camera,
+  printer,
   unknown,
 }
 
@@ -29,6 +32,9 @@ extension BluetoothDeviceTypeExtension on BluetoothDeviceType {
       BluetoothDeviceType.gamepad => SettingIcons.gamepad,
       BluetoothDeviceType.watch => SettingIcons.watch,
       BluetoothDeviceType.earbuds => SettingIcons.earbuds,
+      BluetoothDeviceType.pen => SettingIcons.pen,
+      BluetoothDeviceType.camera => SettingIcons.camera,
+      BluetoothDeviceType.printer => SettingIcons.printer,
       BluetoothDeviceType.unknown => SettingIcons.devices,
     };
   }

@@ -946,6 +946,24 @@ abstract class AppLocalizations {
   /// **'Earbuds'**
   String get earbudsType;
 
+  /// No description provided for @penType.
+  ///
+  /// In en, this message translates to:
+  /// **'Pen'**
+  String get penType;
+
+  /// No description provided for @cameraType.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get cameraType;
+
+  /// No description provided for @printerType.
+  ///
+  /// In en, this message translates to:
+  /// **'Printer'**
+  String get printerType;
+
   /// No description provided for @macAddress.
   ///
   /// In en, this message translates to:

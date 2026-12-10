@@ -38,7 +38,7 @@ void main() {
     required bool connected,
     required bool paired,
     bool trusted = false,
-    int appearance = 0,
+    String icon = '',
   }) {
     final mockDevice = MockBlueZDevice();
     when(() => mockDevice.name).thenReturn(name);
@@ -49,7 +49,7 @@ void main() {
     when(() => mockDevice.connected).thenReturn(connected);
     when(() => mockDevice.paired).thenReturn(paired);
     when(() => mockDevice.trusted).thenReturn(trusted);
-    when(() => mockDevice.appearance).thenReturn(appearance);
+    when(() => mockDevice.icon).thenReturn(icon);
     when(() => mockDevice.setTrusted(any())).thenAnswer((_) async {});
     when(
       () => mockDevice.propertiesChanged,
@@ -589,20 +589,16 @@ void main() {
   });
 
   group('Device mapping & classification', () {
-    Future<BluetoothDeviceType> typeOf({
-      int deviceClass = 0,
-      int appearance = 0,
-      List<BlueZUUID> uuids = const [],
-    }) async {
+    Future<BluetoothDeviceType> typeOf(String icon) async {
       final device = createMockDevice(
         name: 'Device',
         alias: '',
         address: 'AA:BB:CC:DD:EE:FF',
-        deviceClass: deviceClass,
-        uuids: uuids,
+        deviceClass: 0,
+        uuids: [],
         connected: false,
         paired: true,
-        appearance: appearance,
+        icon: icon,
       );
       when(() => mockClient.devices).thenReturn([device]);
 
@@ -611,261 +607,31 @@ void main() {
       return paired.single.type;
     }
 
-    // Class of Device helper: major in bits 12-8, minor in bits 7-2.
-    int cod(int major, int minor) => (major << 8) | (minor << 2);
+    // BlueZ's icon names, the same set the launcher maps.
+    const cases = {
+      'phone': BluetoothDeviceType.mobile,
+      'computer': BluetoothDeviceType.computer,
+      'audio-headset': BluetoothDeviceType.headphones,
+      'audio-headphones': BluetoothDeviceType.headphones,
+      'audio-card': BluetoothDeviceType.speaker,
+      'multimedia-player': BluetoothDeviceType.speaker,
+      'input-keyboard': BluetoothDeviceType.keyboard,
+      'input-mouse': BluetoothDeviceType.mouse,
+      'input-gaming': BluetoothDeviceType.gamepad,
+      'video-display': BluetoothDeviceType.tv,
+      'camera-video': BluetoothDeviceType.tv,
+      'input-tablet': BluetoothDeviceType.pen,
+      'camera-photo': BluetoothDeviceType.camera,
+      'printer': BluetoothDeviceType.printer,
+      'modem': BluetoothDeviceType.unknown,
+      '': BluetoothDeviceType.unknown,
+    };
 
-    group('BLE appearance', () {
-      const cases = {
-        0x03C1: BluetoothDeviceType.keyboard,
-        0x03C2: BluetoothDeviceType.mouse,
-        0x03C3: BluetoothDeviceType.gamepad, // joystick
-        0x03C4: BluetoothDeviceType.gamepad,
-        0x00C0: BluetoothDeviceType.watch, // generic watch
-        0x00C2: BluetoothDeviceType.watch, // smartwatch
-        0x0941: BluetoothDeviceType.earbuds,
-        0x0942: BluetoothDeviceType.headphones, // headset
-        0x0943: BluetoothDeviceType.headphones,
-        0x0841: BluetoothDeviceType.speaker,
-        0x0040: BluetoothDeviceType.mobile,
-        0x0080: BluetoothDeviceType.computer,
-      };
-
-      for (final entry in cases.entries) {
-        test(
-          'maps 0x${entry.key.toRadixString(16)} to ${entry.value.name}',
-          () async {
-            expect(await typeOf(appearance: entry.key), entry.value);
-          },
-        );
-      }
-
-      test('appearance wins over device class (earbuds)', () async {
-        expect(
-          await typeOf(appearance: 0x0941, deviceClass: cod(0x04, 0x01)),
-          BluetoothDeviceType.earbuds,
-        );
+    for (final entry in cases.entries) {
+      test('maps icon "${entry.key}" to ${entry.value.name}', () async {
+        expect(await typeOf(entry.key), entry.value);
       });
-
-      test('no appearance falls back to device class', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x04, 0x01)),
-          BluetoothDeviceType.headphones,
-        );
-      });
-
-      test('unmapped appearance falls back to device class', () async {
-        // HID digitizer tablet has no dedicated type.
-        expect(await typeOf(appearance: 0x03C5), BluetoothDeviceType.unknown);
-        expect(
-          await typeOf(appearance: 0x03C5, deviceClass: cod(0x05, 0x10)),
-          BluetoothDeviceType.keyboard,
-        );
-      });
-    });
-
-    group('classic device class', () {
-      test('peripheral keyboard', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x05, 0x10)),
-          BluetoothDeviceType.keyboard,
-        );
-      });
-
-      test('peripheral keyboard + pointing combo maps to keyboard', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x05, 0x30)),
-          BluetoothDeviceType.keyboard,
-        );
-      });
-
-      test('peripheral mouse', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x05, 0x20)),
-          BluetoothDeviceType.mouse,
-        );
-      });
-
-      test('peripheral joystick and gamepad', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x05, 0x01)),
-          BluetoothDeviceType.gamepad,
-        );
-        expect(
-          await typeOf(deviceClass: cod(0x05, 0x02)),
-          BluetoothDeviceType.gamepad,
-        );
-      });
-
-      test('other peripheral stays unknown', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x05, 0x05)),
-          BluetoothDeviceType.unknown,
-        );
-      });
-
-      test('wearable wristwatch', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x07, 0x01)),
-          BluetoothDeviceType.watch,
-        );
-      });
-    });
-
-    group('audio class vs advertised services', () {
-      final audioSink = BlueZUUID.short(0x110B);
-      final handsFree = BlueZUUID.short(0x111E);
-
-      test('headset advertising Audio Sink maps to headphones', () async {
-        expect(
-          await typeOf(
-            deviceClass: cod(0x04, 0x01),
-            uuids: [audioSink, handsFree],
-          ),
-          BluetoothDeviceType.headphones,
-        );
-      });
-
-      test('headphones advertising Audio Sink maps to headphones', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x04, 0x06), uuids: [audioSink]),
-          BluetoothDeviceType.headphones,
-        );
-      });
-
-      test('loudspeaker advertising Audio Sink maps to speaker', () async {
-        expect(
-          await typeOf(deviceClass: cod(0x04, 0x05), uuids: [audioSink]),
-          BluetoothDeviceType.speaker,
-        );
-      });
-
-      test(
-        'unspecified audio device with Audio Sink only is a speaker',
-        () async {
-          expect(
-            await typeOf(deviceClass: cod(0x04, 0x00), uuids: [audioSink]),
-            BluetoothDeviceType.speaker,
-          );
-        },
-      );
-
-      test('unspecified audio device with calls is headphones', () async {
-        expect(
-          await typeOf(
-            deviceClass: cod(0x04, 0x00),
-            uuids: [audioSink, handsFree],
-          ),
-          BluetoothDeviceType.headphones,
-        );
-      });
-    });
-
-    group('advertised services fallback', () {
-      test('HID device advertising PnP is not a computer', () async {
-        expect(
-          await typeOf(
-            uuids: [BlueZUUID.short(0x1812), BlueZUUID.short(0x1200)],
-          ),
-          BluetoothDeviceType.unknown,
-        );
-        expect(
-          await typeOf(
-            uuids: [BlueZUUID.short(0x1124), BlueZUUID.short(0x1200)],
-          ),
-          BluetoothDeviceType.unknown,
-        );
-      });
-
-      test('PnP without HID still maps to computer', () async {
-        expect(
-          await typeOf(uuids: [BlueZUUID.short(0x1200)]),
-          BluetoothDeviceType.computer,
-        );
-      });
-    });
-
-    test('maps deviceClass computer to computer type', () async {
-      final mockDevice = createMockDevice(
-        name: 'MyPC',
-        alias: 'MyPC',
-        address: '11:22:33:44:55:66',
-        deviceClass: 0x01 << 8, // Computer
-        uuids: [],
-        connected: false,
-        paired: true,
-      );
-      when(() => mockClient.devices).thenReturn([mockDevice]);
-
-      await repository.init();
-      final paired = await repository.getPairedDevices();
-
-      expect(paired.length, 1);
-      expect(paired.first.type, BluetoothDeviceType.computer);
-    });
-
-    test('maps deviceClass phone to mobile type', () async {
-      final mockDevice = createMockDevice(
-        name: 'MyPhone',
-        alias: 'MyPhone',
-        address: '11:22:33:44:55:66',
-        deviceClass: 0x02 << 8, // Phone
-        uuids: [],
-        connected: false,
-        paired: true,
-      );
-      when(() => mockClient.devices).thenReturn([mockDevice]);
-
-      await repository.init();
-      final paired = await repository.getPairedDevices();
-
-      expect(paired.length, 1);
-      expect(paired.first.type, BluetoothDeviceType.mobile);
-    });
-
-    test(
-      'maps audio major class and speaker minor class to speaker type',
-      () async {
-        final mockDevice = createMockDevice(
-          name: 'MySpeaker',
-          alias: 'MySpeaker',
-          address: '11:22:33:44:55:66',
-          deviceClass: (0x04 << 8) | (0x05 << 2), // Audio Major, Speaker Minor
-          uuids: [],
-          connected: false,
-          paired: true,
-        );
-        when(() => mockClient.devices).thenReturn([mockDevice]);
-
-        await repository.init();
-        final paired = await repository.getPairedDevices();
-
-        expect(paired.length, 1);
-        expect(paired.first.type, BluetoothDeviceType.speaker);
-      },
-    );
-
-    test(
-      'maps audio major class and headphones minor class to headphones type',
-      () async {
-        final mockDevice = createMockDevice(
-          name: 'MyHeadphones',
-          alias: 'MyHeadphones',
-          address: '11:22:33:44:55:66',
-          deviceClass:
-              (0x04 << 8) | (0x01 << 2), // Audio Major, Wearable Headset Minor
-          uuids: [],
-          connected: false,
-          paired: true,
-        );
-        when(() => mockClient.devices).thenReturn([mockDevice]);
-
-        await repository.init();
-        final paired = await repository.getPairedDevices();
-
-        expect(paired.length, 1);
-        expect(paired.first.type, BluetoothDeviceType.headphones);
-      },
-    );
+    }
 
     test(
       'ignores non-saved anonymous devices matching MAC address pattern',

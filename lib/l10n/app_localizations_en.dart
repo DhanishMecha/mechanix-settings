@@ -468,6 +468,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get earbudsType => 'Earbuds';
 
   @override
+  String get penType => 'Pen';
+
+  @override
+  String get cameraType => 'Camera';
+
+  @override
+  String get printerType => 'Printer';
+
+  @override
   String get macAddress => 'MAC address';
 
   @override

@@ -58,6 +58,15 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
 
       case BluetoothDeviceType.earbuds:
         return l10n.earbudsType;
+
+      case BluetoothDeviceType.pen:
+        return l10n.penType;
+
+      case BluetoothDeviceType.camera:
+        return l10n.cameraType;
+
+      case BluetoothDeviceType.printer:
+        return l10n.printerType;
     }
   }
 

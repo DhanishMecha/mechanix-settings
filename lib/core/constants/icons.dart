@@ -55,6 +55,9 @@ class SettingIcons {
   static const String earbuds = 'assets/images/earbuds.png';
   static const String television = 'assets/images/television.png';
   static const String mobile = 'assets/images/mobile.png';
+  static const String pen = 'assets/images/pen.png';
+  static const String camera = 'assets/images/camera.png';
+  static const String printer = 'assets/images/printer.png';
   static const String edit = 'assets/images/edit.png';
   static const String cancel = 'assets/images/cancel.png';
   static const String caretDown = 'assets/images/caret_down.png';

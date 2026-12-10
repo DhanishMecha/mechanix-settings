@@ -471,6 +471,9 @@ void main() {
         BluetoothDeviceType.gamepad: (l10n) => l10n.gamepadType,
         BluetoothDeviceType.watch: (l10n) => l10n.watchType,
         BluetoothDeviceType.earbuds: (l10n) => l10n.earbudsType,
+        BluetoothDeviceType.pen: (l10n) => l10n.penType,
+        BluetoothDeviceType.camera: (l10n) => l10n.cameraType,
+        BluetoothDeviceType.printer: (l10n) => l10n.printerType,
       };
 
       for (final entry in labels.entries) {
