@@ -252,10 +252,24 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       return;
     }
 
-    _devicePropSubs[device.address] = device.propertiesChanged.listen((_) {
-      _emitDevices();
+    _devicePropSubs[device.address] = device.propertiesChanged.listen((props) {
+      // Skip frequent changes like RSSI that the device list does not show.
+      if (props.any(_shownDeviceProperties.contains)) {
+        _emitDevices();
+      }
     });
   }
+
+  /// BlueZ device properties that [_mapToBluetoothDevice] reads.
+  static const _shownDeviceProperties = {
+    'Name',
+    'Alias',
+    'Appearance',
+    'Class',
+    'UUIDs',
+    'Connected',
+    'Paired',
+  };
 
   Future<void> _emitDevices() async {
     final devices = await _getDevicesList();

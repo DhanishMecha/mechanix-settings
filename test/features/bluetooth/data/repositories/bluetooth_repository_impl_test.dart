@@ -955,6 +955,49 @@ void main() {
         expect(emitted.last, ['AA:BB:CC:DD:EE:FF']);
       });
     });
+
+    group('device property changes', () {
+      late StreamController<List<String>> devicePropsController;
+      late List<Object> emitted;
+
+      setUp(() async {
+        devicePropsController = StreamController<List<String>>.broadcast();
+        final mockDevice = createMockDevice(
+          name: 'Headphones',
+          alias: 'Headphones',
+          address: 'AA:BB:CC:DD:EE:FF',
+          deviceClass: 0,
+          uuids: [],
+          connected: false,
+          paired: true,
+        );
+        when(
+          () => mockDevice.propertiesChanged,
+        ).thenAnswer((_) => devicePropsController.stream);
+        when(() => mockClient.devices).thenReturn([mockDevice]);
+
+        await repository.init();
+        emitted = [];
+        repository.devicesStream.listen(emitted.add);
+      });
+
+      tearDown(() => devicePropsController.close());
+
+      test('ignores changes the device list does not show', () async {
+        devicePropsController.add(['RSSI']);
+        devicePropsController.add(['RSSI', 'ManufacturerData', 'TxPower']);
+        await Future.delayed(Duration.zero);
+
+        expect(emitted, isEmpty);
+      });
+
+      test('emits the device list when a shown property changes', () async {
+        devicePropsController.add(['RSSI', 'Connected']);
+        await Future.delayed(Duration.zero);
+
+        expect(emitted, hasLength(1));
+      });
+    });
   });
 
   group('Battery level', () {
