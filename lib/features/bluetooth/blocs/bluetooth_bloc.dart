@@ -383,7 +383,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
           pairedDevices: [],
           discoveredDevices: [],
           connectingDevices: {},
-          connectedDeviceName: null,
         ),
       );
 
@@ -458,20 +457,10 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     final updatedConnecting = {...state.connectingDevices}
       ..removeWhere(connectedMacs.contains);
 
-    String? connectedName;
-
-    for (final device in paired) {
-      if (device.isConnected) {
-        connectedName = device.name;
-        break;
-      }
-    }
-
     emit(
       state.copyWith(
         pairedDevices: paired,
         discoveredDevices: discovered,
-        connectedDeviceName: connectedName,
         connectingDevices: updatedConnecting,
       ),
     );
@@ -488,7 +477,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     }
   }
 
-  /// Releases stream subscriptions, timers, and Bluetooth resources.
+  /// Releases stream subscriptions and Bluetooth resources.
   @override
   Future<void> close() async {
     await _powerSub?.cancel();

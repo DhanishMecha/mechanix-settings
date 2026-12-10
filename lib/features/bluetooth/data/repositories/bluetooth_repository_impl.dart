@@ -20,6 +20,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
   /// System bus owned by this repository (null when a client is injected).
   /// Shared by [BlueZClient] and battery tracking so only one D-Bus
+  /// connection is opened.
   DBusClient? _bus;
 
   /// `org.bluez` object manager used to track `org.bluez.Battery1`, which the
@@ -289,11 +290,8 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         ? device.alias
         : device.address;
 
-    final deviceName = name;
-
     return BluetoothDevice(
       name: name,
-      deviceName: deviceName,
       type: _typeFromAppearance(device.appearance) ?? _typeFromClass(device),
       isConnected: device.connected,
       isSaved: device.paired,
@@ -576,7 +574,9 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     }
   }
 
-  /// new function
+  /// Marks [device] trusted so it can reconnect and use its services
+  /// without asking the agent again. A failure is logged, not thrown:
+  /// the pairing itself has already succeeded.
   Future<void> _ensureTrusted(BlueZDevice device) async {
     if (device.trusted) return;
 

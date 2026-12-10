@@ -48,7 +48,6 @@ void main() {
       for (final type in types) {
         final device = BluetoothDevice(
           name: '${type.name} Item',
-          deviceName: '${type.name} Item',
           type: type,
         );
 

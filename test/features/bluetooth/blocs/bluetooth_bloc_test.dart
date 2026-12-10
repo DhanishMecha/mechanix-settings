@@ -17,7 +17,6 @@ void main() {
 
   final testDevice = const BluetoothDevice(
     name: 'Test Device',
-    deviceName: 'Test Device',
     type: BluetoothDeviceType.mobile,
     macAddress: '11:22:33:44:55:66',
     isSaved: false,
@@ -26,7 +25,6 @@ void main() {
 
   final testSavedDevice = const BluetoothDevice(
     name: 'Saved Device',
-    deviceName: 'Saved Device',
     type: BluetoothDeviceType.headphones,
     macAddress: 'AA:BB:CC:DD:EE:FF',
     isSaved: true,

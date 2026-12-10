@@ -3,7 +3,6 @@ import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
 
 class BluetoothDevice extends Equatable {
   final String name;
-  final String deviceName;
   final BluetoothDeviceType type;
   final bool isConnected;
   final bool isConnecting;
@@ -13,7 +12,6 @@ class BluetoothDevice extends Equatable {
 
   const BluetoothDevice({
     required this.name,
-    required this.deviceName,
     required this.type,
     this.isConnected = false,
     this.isConnecting = false,
@@ -24,7 +22,6 @@ class BluetoothDevice extends Equatable {
 
   BluetoothDevice copyWith({
     String? name,
-    String? deviceName,
     BluetoothDeviceType? type,
     bool? isConnected,
     bool? isConnecting,
@@ -34,7 +31,6 @@ class BluetoothDevice extends Equatable {
   }) {
     return BluetoothDevice(
       name: name ?? this.name,
-      deviceName: deviceName ?? this.deviceName,
       type: type ?? this.type,
       isConnected: isConnected ?? this.isConnected,
       isConnecting: isConnecting ?? this.isConnecting,
@@ -47,7 +43,6 @@ class BluetoothDevice extends Equatable {
   @override
   List<Object?> get props => [
     name,
-    deviceName,
     type,
     isConnected,
     isConnecting,

@@ -42,7 +42,6 @@ void main() {
       for (final type in typesToTest) {
         final device = BluetoothDevice(
           name: '${type.name} Device',
-          deviceName: '${type.name} Device',
           type: type,
           isConnected: true,
         );

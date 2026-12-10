@@ -24,7 +24,6 @@ void registerBluetoothFallbackValues() {
   registerFallbackValue(
     const BluetoothDevice(
       name: 'Fallback Device',
-      deviceName: 'Fallback Device',
       type: BluetoothDeviceType.unknown,
     ),
   );
@@ -32,7 +31,6 @@ void registerBluetoothFallbackValues() {
 
 const tConnectedDevice = BluetoothDevice(
   name: 'Headphones Pro',
-  deviceName: 'Headphones Pro',
   type: BluetoothDeviceType.headphones,
   isConnected: true,
   isSaved: true,
@@ -41,7 +39,6 @@ const tConnectedDevice = BluetoothDevice(
 
 const tPairedDevice = BluetoothDevice(
   name: 'Saved Phone',
-  deviceName: 'Saved Phone',
   type: BluetoothDeviceType.mobile,
   isConnected: false,
   isSaved: true,
@@ -50,7 +47,6 @@ const tPairedDevice = BluetoothDevice(
 
 const tDiscoveredDevice = BluetoothDevice(
   name: 'Smart Speaker',
-  deviceName: 'Smart Speaker',
   type: BluetoothDeviceType.speaker,
   isConnected: false,
   isSaved: false,
@@ -59,7 +55,6 @@ const tDiscoveredDevice = BluetoothDevice(
 
 const tConnectingDevice = BluetoothDevice(
   name: 'Connecting TV',
-  deviceName: 'Connecting TV',
   type: BluetoothDeviceType.tv,
   isConnected: false,
   isConnecting: true,
