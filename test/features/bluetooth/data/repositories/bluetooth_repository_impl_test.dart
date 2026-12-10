@@ -575,14 +575,17 @@ void main() {
   });
 
   group('Local device name info', () {
-    test('getLocalDeviceName returns alias or name from adapter', () async {
+    test('getLocalDeviceName returns the adapter alias', () async {
+      // BlueZ's Alias already falls back to the system name.
       await repository.init();
       when(() => mockAdapter.alias).thenReturn('my-alias');
       expect(await repository.getLocalDeviceName(), 'my-alias');
+    });
 
-      when(() => mockAdapter.alias).thenReturn('');
-      when(() => mockAdapter.name).thenReturn('my-name');
-      expect(await repository.getLocalDeviceName(), 'my-name');
+    test('getLocalDeviceName is empty without an adapter', () async {
+      when(() => mockClient.adapters).thenReturn([]);
+      await repository.init();
+      expect(await repository.getLocalDeviceName(), isEmpty);
     });
 
     test('updateLocalDeviceName updates adapter alias', () async {

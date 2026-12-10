@@ -598,13 +598,9 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   Future<String> getLocalDeviceName() async {
     await _ensureConnected();
 
-    final alias = _adapter?.alias;
-    final name = _adapter?.name;
-    final displayName = (alias != null && alias.isNotEmpty)
-        ? alias
-        : (name != null && name.isNotEmpty)
-        ? name
-        : 'comet';
+    // BlueZ's Alias falls back to the system name (the hostname, or Name in
+    // main.conf) when the user has not set one.
+    final displayName = _adapter?.alias ?? '';
 
     AppLogger.i('Local bluetooth device name: $displayName');
 
