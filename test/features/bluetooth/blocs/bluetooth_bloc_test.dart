@@ -398,6 +398,24 @@ void main() {
     );
 
     blocTest<BluetoothBloc, BluetoothState>(
+      'BluetoothPowerChanged on power-on starts discovery and leaves '
+      'the device list to the repository stream',
+      build: () {
+        when(
+          () => mockRepository.getPairedDevices(),
+        ).thenAnswer((_) async => [testSavedDevice]);
+        when(() => mockRepository.startDiscovery()).thenAnswer((_) async {});
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const BluetoothPowerChanged(true)),
+      expect: () => [const BluetoothState(isBluetoothOn: true)],
+      verify: (_) {
+        verify(() => mockRepository.startDiscovery()).called(1);
+        verifyNever(() => mockRepository.getPairedDevices());
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
       'BluetoothDiscoverableChanged updates isDiscoverable',
       build: () => bluetoothBloc,
       act: (bloc) => bloc.add(const BluetoothDiscoverableChanged(true)),

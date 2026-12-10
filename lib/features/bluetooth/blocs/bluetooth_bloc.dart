@@ -360,7 +360,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   // - Clears discoverable state and device lists.
   //
   // When Bluetooth is enabled again:
-  // - Refreshes the paired devices.
   // - Automatically restarts Bluetooth discovery.
   Future<void> _onPowerChanged(
     BluetoothPowerChanged event,
@@ -382,12 +381,9 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       return;
     }
 
-    // Bluetooth has been powered on again.
+    // Bluetooth has been powered on again. The repository sends the
+    // device list itself, through devicesStream.
     try {
-      final pairedDevices = await _repository.getPairedDevices();
-
-      emit(state.copyWith(isBluetoothOn: true, pairedDevices: pairedDevices));
-
       await _repository.startDiscovery();
     } catch (e, stackTrace) {
       AppLogger.e(
