@@ -202,5 +202,31 @@ void main() {
 
       expect(find.textContaining('%'), findsNothing);
     });
+
+    // A phone or laptop shows its own battery, and reports it to Bluetooth
+    // in coarse 20% steps, so it is not shown here.
+    for (final type in [
+      BluetoothDeviceType.mobile,
+      BluetoothDeviceType.computer,
+    ]) {
+      testWidgets('hides battery percentage for ${type.name} devices', (
+        WidgetTester tester,
+      ) async {
+        await tester.pumpWidget(
+          createTestWidget(
+            child: BluetoothConnectedDeviceTile(
+              device: tConnectedDevice.copyWith(
+                type: type,
+                batteryPercentage: 40,
+              ),
+              onTap: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('%'), findsNothing);
+      });
+    }
   });
 }
