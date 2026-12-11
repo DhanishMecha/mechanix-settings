@@ -66,7 +66,7 @@ void main() {
 
   group('BluetoothBloc Initial State', () {
     test('initial state is correct', () {
-      expect(bluetoothBloc.state, const BluetoothState());
+      expect(bluetoothBloc.state, const BluetoothState(isLoading: true));
     });
   });
 
@@ -151,7 +151,10 @@ void main() {
       },
       act: (bloc) => bloc.add(const LoadBluetooth()),
       wait: Duration.zero,
-      expect: () => contains(const BluetoothState(localDeviceName: 'cometd')),
+      // The name arrives while the page is still loading.
+      expect: () => contains(
+        const BluetoothState(isLoading: true, localDeviceName: 'cometd'),
+      ),
     );
 
     test('initializes and triggers RefreshDeviceList if bluetooth is on', () {
@@ -166,7 +169,6 @@ void main() {
           () => mockRepository.getLocalDeviceName(),
         ).thenAnswer((_) async => 'comet');
         when(() => mockRepository.startDiscovery()).thenAnswer((_) async => {});
-        when(() => mockRepository.stopDiscovery()).thenAnswer((_) async => {});
         when(
           () => mockRepository.getPairedDevices(),
         ).thenAnswer((_) async => [testSavedDevice]);
@@ -201,12 +203,12 @@ void main() {
   group('ToggleBluetoothPower', () {
     blocTest<BluetoothBloc, BluetoothState>(
       'calls togglePower on repository',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.togglePower(true),
         ).thenAnswer((_) async => true);
         when(() => mockRepository.startDiscovery()).thenAnswer((_) async => {});
-        when(() => mockRepository.stopDiscovery()).thenAnswer((_) async => {});
         when(
           () => mockRepository.getPairedDevices(),
         ).thenAnswer((_) async => []);
@@ -220,6 +222,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'moves the switch at once, before BlueZ confirms',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.togglePower(true),
@@ -232,6 +235,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'makes the device discoverable once Bluetooth turns on',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.togglePower(true),
@@ -264,6 +268,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'leaves discoverable alone when Bluetooth fails to turn on',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.togglePower(true),
@@ -278,6 +283,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'keeps Bluetooth on when making it discoverable fails',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.togglePower(true),
@@ -293,6 +299,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'moves the switch back when BlueZ does not confirm in time',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.togglePower(true),
@@ -316,6 +323,7 @@ void main() {
   group('ToggleBluetoothDiscoverable', () {
     blocTest<BluetoothBloc, BluetoothState>(
       'calls setDiscoverable on repository',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.setDiscoverable(true),
@@ -330,6 +338,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'moves the switch at once, before BlueZ confirms',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.setDiscoverable(true),
@@ -347,7 +356,6 @@ void main() {
       seed: () => const BluetoothState(isBluetoothOn: true),
       build: () {
         when(() => mockRepository.startDiscovery()).thenAnswer((_) async => {});
-        when(() => mockRepository.stopDiscovery()).thenAnswer((_) async => {});
         when(
           () => mockRepository.getPairedDevices(),
         ).thenAnswer((_) async => []);
@@ -373,6 +381,7 @@ void main() {
   group('ConnectToDeviceEvent', () {
     blocTest<BluetoothBloc, BluetoothState>(
       'emits connecting state and pairs when device is not saved',
+      seed: () => const BluetoothState(),
       build: () {
         when(() => mockRepository.pairDevice(any())).thenAnswer((_) async {});
         when(
@@ -397,6 +406,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'emits connecting state and connects directly when device is saved',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.connectToDevice(any()),
@@ -418,6 +428,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'emits error failure when pairing fails',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.pairDevice(any()),
@@ -439,6 +450,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'emits connectionFailed when connecting fails',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.connectToDevice(any()),
@@ -462,6 +474,7 @@ void main() {
   group('DisconnectFromDeviceEvent', () {
     blocTest<BluetoothBloc, BluetoothState>(
       'calls disconnectFromDevice on repository',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.disconnectFromDevice(any()),
@@ -480,6 +493,7 @@ void main() {
   group('ForgetDeviceEvent', () {
     blocTest<BluetoothBloc, BluetoothState>(
       'calls forgetDevice on repository',
+      seed: () => const BluetoothState(),
       build: () {
         when(() => mockRepository.forgetDevice(any())).thenAnswer((_) async {});
         return bluetoothBloc;
@@ -496,6 +510,7 @@ void main() {
   group('RenameLocalDeviceEvent', () {
     blocTest<BluetoothBloc, BluetoothState>(
       'updates name on repository and emits new state name',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.updateLocalDeviceName(any()),
@@ -537,6 +552,7 @@ void main() {
     blocTest<BluetoothBloc, BluetoothState>(
       'BluetoothPowerChanged on power-on starts discovery and leaves '
       'the device list to the repository stream',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.getPairedDevices(),
@@ -554,6 +570,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'BluetoothDiscoverableChanged updates isDiscoverable',
+      seed: () => const BluetoothState(),
       build: () => bluetoothBloc,
       act: (bloc) => bloc.add(const BluetoothDiscoverableChanged(true)),
       expect: () => [const BluetoothState(isDiscoverable: true)],
@@ -561,6 +578,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'BluetoothScanningChanged updates isScanning',
+      seed: () => const BluetoothState(),
       build: () => bluetoothBloc,
       act: (bloc) => bloc.add(const BluetoothScanningChanged(true)),
       expect: () => [const BluetoothState(isScanning: true)],
@@ -568,6 +586,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'BluetoothDevicesUpdated filters devices into paired and discovered lists',
+      seed: () => const BluetoothState(),
       build: () => bluetoothBloc,
       act: (bloc) =>
           bloc.add(BluetoothDevicesUpdated([testDevice, testSavedDevice])),
@@ -598,6 +617,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'pairing cancelled by the user stops the loader without an error',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.pairDevice(any()),
@@ -616,6 +636,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'disconnect failure emits disconnectFailed with the device name',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.disconnectFromDevice(any()),
@@ -632,6 +653,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'forget failure emits forgetFailed with the device name',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.forgetDevice(any()),
@@ -666,6 +688,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'discoverable failure emits discoverableFailed',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.setDiscoverable(any()),
@@ -700,6 +723,7 @@ void main() {
 
     blocTest<BluetoothBloc, BluetoothState>(
       'the same failure twice in a row is emitted again',
+      seed: () => const BluetoothState(),
       build: () {
         when(
           () => mockRepository.disconnectFromDevice(any()),

@@ -21,8 +21,6 @@ abstract class BluetoothRepository {
 
   Future<void> startDiscovery();
 
-  Future<void> stopDiscovery();
-
   Future<List<BluetoothDevice>> getPairedDevices();
 
   Future<void> pairDevice(String address);

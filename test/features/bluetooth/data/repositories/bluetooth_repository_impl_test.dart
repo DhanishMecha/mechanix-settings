@@ -376,24 +376,6 @@ void main() {
         verifyNever(() => mockAdapter.startDiscovery());
       },
     );
-
-    test('stopDiscovery calls adapter stopDiscovery', () async {
-      await repository.init();
-      when(() => mockAdapter.stopDiscovery()).thenAnswer((_) async {});
-
-      await repository.stopDiscovery();
-      verify(() => mockAdapter.stopDiscovery()).called(1);
-    });
-
-    test('stopDiscovery ignores No discovery started exception', () async {
-      await repository.init();
-      when(
-        () => mockAdapter.stopDiscovery(),
-      ).thenThrow(Exception('No discovery started'));
-
-      // Should not throw
-      await repository.stopDiscovery();
-    });
   });
 
   group('Device interactions', () {

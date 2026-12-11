@@ -34,9 +34,11 @@ class BluetoothBody extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Bluetooth Toggle
-                BlocSelector<BluetoothBloc, BluetoothState, bool>(
-                  selector: (state) => state.isBluetoothOn,
-                  builder: (context, isBluetoothOn) {
+                BlocSelector<BluetoothBloc, BluetoothState, (bool, bool)>(
+                  selector: (state) => (state.isLoading, state.isBluetoothOn),
+                  builder: (context, selectedValues) {
+                    final (isLoading, isBluetoothOn) = selectedValues;
+
                     return MechanixListTile(
                       contentPadding: const EdgeInsets.symmetric(
                         vertical: 18,
@@ -48,12 +50,19 @@ class BluetoothBody extends StatelessWidget {
                       ),
                       trailingWidgets: [
                         MechanixSwitch(
+                          // A new switch once loaded, so it starts in the
+                          // loaded position rather than sliding to it.
+                          key: ValueKey(isLoading),
                           value: isBluetoothOn,
-                          onChanged: (value) {
-                            context.read<BluetoothBloc>().add(
-                              ToggleBluetoothPower(value),
-                            );
-                          },
+                          // Until BlueZ answers the power state is unknown,
+                          // so the switch cannot be used yet.
+                          onChanged: isLoading
+                              ? null
+                              : (value) {
+                                  context.read<BluetoothBloc>().add(
+                                    ToggleBluetoothPower(value),
+                                  );
+                                },
                         ),
                       ],
                     );
@@ -62,8 +71,7 @@ class BluetoothBody extends StatelessWidget {
 
                 // About Device
                 BlocSelector<BluetoothBloc, BluetoothState, (String, bool)>(
-                  selector: (state) =>
-                      (state.localDeviceName, state.isBluetoothOn),
+                  selector: (state) => (state.localDeviceName, state.isKnownOn),
                   builder: (context, selectedValues) {
                     final deviceName = selectedValues.$1;
                     final isBluetoothOn = selectedValues.$2;
@@ -113,7 +121,7 @@ class BluetoothBody extends StatelessWidget {
 
                 // Connected, My Devices, Other Devices Header
                 BlocSelector<BluetoothBloc, BluetoothState, bool>(
-                  selector: (state) => state.isBluetoothOn,
+                  selector: (state) => state.isKnownOn,
                   builder: (context, isBluetoothOn) {
                     if (!isBluetoothOn) {
                       return const SizedBox.shrink();
@@ -298,7 +306,7 @@ class BluetoothBody extends StatelessWidget {
                     )
                     .toList(),
               ),
-              state.isBluetoothOn,
+              state.isKnownOn,
             ),
             builder: (context, data) {
               final (discovered, isBluetoothOn) = data;
@@ -332,18 +340,26 @@ class BluetoothBody extends StatelessWidget {
   void _navigateToDetails(BuildContext context, BluetoothDevice device) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => BluetoothDeviceDetailScreen(
-          macAddress: device.macAddress,
-          title: device.name,
+        builder: (_) => BlocProvider.value(
+          value: context.read<BluetoothBloc>(),
+          child: BluetoothDeviceDetailScreen(
+            macAddress: device.macAddress,
+            title: device.name,
+          ),
         ),
       ),
     );
   }
 
   void _navigateToAboutDevice(BuildContext context) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const AboutDeviceScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BlocProvider.value(
+          value: context.read<BluetoothBloc>(),
+          child: const AboutDeviceScreen(),
+        ),
+      ),
+    );
   }
 }
 

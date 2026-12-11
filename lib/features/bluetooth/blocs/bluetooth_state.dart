@@ -24,6 +24,9 @@ class BluetoothFailure extends Equatable {
 class BluetoothState extends Equatable {
   static const _unset = Object();
 
+  /// Whether BlueZ has not answered yet, so the power state is not known.
+  final bool isLoading;
+
   final bool isBluetoothOn;
   final bool isScanning;
   final bool isDiscoverable;
@@ -37,6 +40,7 @@ class BluetoothState extends Equatable {
   final BluetoothFailure? error;
 
   const BluetoothState({
+    this.isLoading = false,
     this.isBluetoothOn = false,
     this.isScanning = false,
     this.isDiscoverable = false,
@@ -47,7 +51,12 @@ class BluetoothState extends Equatable {
     this.error,
   });
 
+  /// Whether Bluetooth has loaded and is on: what the page needs before it
+  /// shows anything below the switch.
+  bool get isKnownOn => isBluetoothOn && !isLoading;
+
   BluetoothState copyWith({
+    bool? isLoading,
     bool? isBluetoothOn,
     bool? isScanning,
     bool? isDiscoverable,
@@ -58,6 +67,7 @@ class BluetoothState extends Equatable {
     Object? error = _unset,
   }) {
     return BluetoothState(
+      isLoading: isLoading ?? this.isLoading,
       isBluetoothOn: isBluetoothOn ?? this.isBluetoothOn,
       isScanning: isScanning ?? this.isScanning,
       isDiscoverable: isDiscoverable ?? this.isDiscoverable,
@@ -71,6 +81,7 @@ class BluetoothState extends Equatable {
 
   @override
   List<Object?> get props => [
+    isLoading,
     isBluetoothOn,
     isScanning,
     isDiscoverable,

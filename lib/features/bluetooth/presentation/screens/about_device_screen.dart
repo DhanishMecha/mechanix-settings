@@ -36,127 +36,145 @@ class AboutDeviceScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
 
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surfaceContainerLowest,
-      appBar: MechanixAppBar.small(
-        primary: false,
-        leading: MechanixIconButton.standard(
-          icon: ImageIcon(
-            const AssetImage(SettingIcons.back),
-            color: theme.colorScheme.onSurface,
+    return BlocListener<BluetoothBloc, BluetoothState>(
+      // Bluetooth can be turned off while this screen is open, e.g. from
+      // quick settings: close anything on top, like the rename sheet, and go
+      // back to the Bluetooth page. Skip it if this screen is already closing.
+      listenWhen: (previous, current) =>
+          previous.isBluetoothOn && !current.isBluetoothOn,
+      listener: (context, _) {
+        final route = ModalRoute.of(context);
+        if (route == null || !route.isActive) return;
+
+        Navigator.of(context)
+          ..popUntil((r) => r == route)
+          ..pop();
+      },
+      child: Scaffold(
+        backgroundColor: theme.colorScheme.surfaceContainerLowest,
+        appBar: MechanixAppBar.small(
+          primary: false,
+          leading: MechanixIconButton.standard(
+            icon: ImageIcon(
+              const AssetImage(SettingIcons.back),
+              color: theme.colorScheme.onSurface,
+            ),
+            onPressed: () {
+              Navigator.pop(context);
+            },
           ),
-          onPressed: () {
-            Navigator.pop(context);
+          title: Text(
+            l10n.aboutDevice,
+            style: theme.textTheme.headlineSmall!.copyWith(
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+          backgroundColor: Colors.transparent,
+        ),
+        body: BlocSelector<BluetoothBloc, BluetoothState, (String, bool)>(
+          selector: (s) => (s.localDeviceName, s.isDiscoverable),
+          builder: (context, selected) {
+            final (localDeviceName, isDiscoverable) = selected;
+
+            return ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse},
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Device name
+                    MechanixListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 0,
+                        horizontal: 24,
+                      ),
+                      labelText: l10n.deviceName,
+                      trailingWidgets: [
+                        Text(
+                          localDeviceName,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: theme.colorScheme.onPrimaryFixed,
+                          ),
+                        ),
+                        MechanixIconButton.standard(
+                          type: IconButtonType.rounded,
+                          icon: Image.asset(
+                            SettingIcons.edit,
+                            height: 20,
+                            width: 20,
+                            color: theme.colorScheme.primary,
+                          ),
+                          onPressed: () {
+                            _openEditDeviceNameBottomSheet(
+                              context,
+                              localDeviceName,
+                            );
+                          },
+                        ),
+                      ],
+                      onTap: () {
+                        _openEditDeviceNameBottomSheet(
+                          context,
+                          localDeviceName,
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Device type
+                    MechanixListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 18,
+                        horizontal: 24,
+                      ),
+                      labelText: l10n.deviceType,
+                      trailingWidgets: [
+                        ImageIcon(
+                          const AssetImage(SettingIcons.comet),
+                          size: 20,
+                          color: theme.colorScheme.onPrimary,
+                        ),
+                        Text(
+                          l10n.cometType.toUpperCase(),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: theme.colorScheme.onPrimaryFixed,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Device Discoverable
+                    MechanixListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 18,
+                        horizontal: 24,
+                      ),
+                      labelText: l10n.deviceDiscoverable,
+                      trailingWidgets: [
+                        MechanixSwitch(
+                          value: isDiscoverable,
+                          onChanged: (value) {
+                            context.read<BluetoothBloc>().add(
+                              ToggleBluetoothDiscoverable(value),
+                            );
+                          },
+                        ),
+                      ],
+                      onTap: () {
+                        context.read<BluetoothBloc>().add(
+                          ToggleBluetoothDiscoverable(!isDiscoverable),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
           },
         ),
-        title: Text(
-          l10n.aboutDevice,
-          style: theme.textTheme.headlineSmall!.copyWith(
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-      ),
-      body: BlocSelector<BluetoothBloc, BluetoothState, (String, bool)>(
-        selector: (s) => (s.localDeviceName, s.isDiscoverable),
-        builder: (context, selected) {
-          final (localDeviceName, isDiscoverable) = selected;
-
-          return ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse},
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Device name
-                  MechanixListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: 0,
-                      horizontal: 24,
-                    ),
-                    labelText: l10n.deviceName,
-                    trailingWidgets: [
-                      Text(
-                        localDeviceName,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: theme.colorScheme.onPrimaryFixed,
-                        ),
-                      ),
-                      MechanixIconButton.standard(
-                        type: IconButtonType.rounded,
-                        icon: Image.asset(
-                          SettingIcons.edit,
-                          height: 20,
-                          width: 20,
-                          color: theme.colorScheme.primary,
-                        ),
-                        onPressed: () {
-                          _openEditDeviceNameBottomSheet(
-                            context,
-                            localDeviceName,
-                          );
-                        },
-                      ),
-                    ],
-                    onTap: () {
-                      _openEditDeviceNameBottomSheet(context, localDeviceName);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Device type
-                  MechanixListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: 18,
-                      horizontal: 24,
-                    ),
-                    labelText: l10n.deviceType,
-                    trailingWidgets: [
-                      ImageIcon(
-                        const AssetImage(SettingIcons.comet),
-                        size: 20,
-                        color: theme.colorScheme.onPrimary,
-                      ),
-                      Text(
-                        l10n.cometType.toUpperCase(),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: theme.colorScheme.onPrimaryFixed,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Device Discoverable
-                  MechanixListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: 18,
-                      horizontal: 24,
-                    ),
-                    labelText: l10n.deviceDiscoverable,
-                    trailingWidgets: [
-                      MechanixSwitch(
-                        value: isDiscoverable,
-                        onChanged: (value) {
-                          context.read<BluetoothBloc>().add(
-                            ToggleBluetoothDiscoverable(value),
-                          );
-                        },
-                      ),
-                    ],
-                    onTap: () {
-                      context.read<BluetoothBloc>().add(
-                        ToggleBluetoothDiscoverable(!isDiscoverable),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
       ),
     );
   }

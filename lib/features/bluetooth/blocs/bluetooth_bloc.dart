@@ -12,6 +12,10 @@ import '../../../core/utils/app_logger.dart';
 export 'bluetooth_event.dart';
 export 'bluetooth_state.dart';
 
+/// Starts with [BluetoothState.isLoading] set and loads only when its owner
+/// adds [LoadBluetooth]: `BluetoothScreen.page()` does so when it creates it.
+/// Anything else that creates this bloc must add it too, or its switch stays
+/// disabled.
 class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   final BluetoothRepository _repository;
 
@@ -22,7 +26,8 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   StreamSubscription<List<BluetoothDevice>>? _devicesSub;
   StreamSubscription<String>? _localNameSub;
 
-  BluetoothBloc(this._repository) : super(const BluetoothState()) {
+  BluetoothBloc(this._repository)
+    : super(const BluetoothState(isLoading: true)) {
     // User actions.
     on<LoadBluetooth>(_onLoadBluetooth);
     on<ToggleBluetoothPower>(_onToggleBluetoothPower);
@@ -39,7 +44,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     on<BluetoothDiscoverableChanged>(_onDiscoverableChanged);
     on<BluetoothDevicesUpdated>(_onDevicesChanged);
     on<BluetoothLocalNameChanged>(_onLocalNameChanged);
-    on<StopBluetoothDiscovery>(_onStopBluetoothDiscovery);
   }
 
   /// Initializes Bluetooth and listens for BlueZ state changes.
@@ -115,6 +119,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
 
       emit(
         state.copyWith(
+          isLoading: false,
           isBluetoothOn: isPowered,
           localDeviceName: localDeviceName,
           isDiscoverable: isDiscoverable,
@@ -127,6 +132,8 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       }
     } catch (e, stackTrace) {
       AppLogger.e('Failed to load bluetooth devices: $e', stack: stackTrace);
+      // Show the page anyway, rather than a loader that never ends.
+      emit(state.copyWith(isLoading: false));
     }
   }
 
@@ -457,17 +464,6 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
         connectingDevices: updatedConnecting,
       ),
     );
-  }
-
-  Future<void> _onStopBluetoothDiscovery(
-    StopBluetoothDiscovery event,
-    Emitter<BluetoothState> emit,
-  ) async {
-    try {
-      await _repository.stopDiscovery();
-    } catch (e, stackTrace) {
-      AppLogger.e('Failed to stop bluetooth discovery: $e', stack: stackTrace);
-    }
   }
 
   /// Releases stream subscriptions and Bluetooth resources.

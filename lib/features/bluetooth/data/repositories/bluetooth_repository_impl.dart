@@ -488,32 +488,6 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   }
 
   @override
-  Future<void> stopDiscovery() async {
-    try {
-      final adapter = await getBluezAdapter();
-
-      if (adapter == null) {
-        return;
-      }
-
-      try {
-        await adapter.stopDiscovery();
-      } catch (e) {
-        // Ignore BlueZ race condition.
-        if (e.toString().contains('No discovery started')) {
-          AppLogger.i('Discovery already stopped');
-        } else {
-          rethrow;
-        }
-      }
-
-      _scanningController.add(false);
-    } catch (e, stack) {
-      AppLogger.e('Failed to stop bluetooth discovery: $e', stack: stack);
-    }
-  }
-
-  @override
   Future<void> pairDevice(String address) async {
     try {
       await _ensureConnected();

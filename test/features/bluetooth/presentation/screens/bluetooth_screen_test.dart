@@ -25,7 +25,7 @@ void main() {
 
   group('BluetoothScreen Widget Tests', () {
     testWidgets(
-      'renders app bar with title and back button, fires initial scan',
+      'renders app bar with title and back button, and leaves scanning to the bloc',
       (WidgetTester tester) async {
         when(
           () => mockBluetoothBloc.state,
@@ -61,76 +61,39 @@ void main() {
         );
         expect(backButton, findsOneWidget);
 
-        // Verify ScanBluetoothDevices was dispatched on post-frame callback
-        verify(
-          () => mockBluetoothBloc.add(const ScanBluetoothDevices()),
-        ).called(1);
+        // LoadBluetooth starts discovery, so the page does not ask again.
+        verifyNever(() => mockBluetoothBloc.add(const ScanBluetoothDevices()));
       },
     );
 
-    testWidgets(
-      'tapping back button dispatches StopBluetoothDiscovery and pops route',
-      (WidgetTester tester) async {
-        when(
-          () => mockBluetoothBloc.state,
-        ).thenReturn(const BluetoothState(isBluetoothOn: false));
-
-        final navigatorObserver = MockNavigatorObserver();
-
-        await tester.pumpWidget(
-          createBluetoothTestWidget(
-            bluetoothBloc: mockBluetoothBloc,
-            navigatorObserver: navigatorObserver,
-            child: const BluetoothScreen(),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        final backButton = find.byWidgetPredicate(
-          (widget) =>
-              widget is MechanixIconButton &&
-              widget.icon is ImageIcon &&
-              ((widget.icon as ImageIcon).image as AssetImage).assetName ==
-                  SettingIcons.back,
-        );
-
-        await tester.tap(backButton);
-        await tester.pumpAndSettle();
-
-        verify(
-          () => mockBluetoothBloc.add(const StopBluetoothDiscovery()),
-        ).called(1);
-        verify(() => navigatorObserver.didPop(any(), any())).called(1);
-      },
-    );
-
-    testWidgets('disposing BluetoothScreen dispatches StopBluetoothDiscovery', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('tapping back button pops route', (WidgetTester tester) async {
       when(
         () => mockBluetoothBloc.state,
       ).thenReturn(const BluetoothState(isBluetoothOn: false));
 
+      final navigatorObserver = MockNavigatorObserver();
+
       await tester.pumpWidget(
         createBluetoothTestWidget(
           bluetoothBloc: mockBluetoothBloc,
+          navigatorObserver: navigatorObserver,
           child: const BluetoothScreen(),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Replace with a different widget to trigger dispose()
-      await tester.pumpWidget(
-        createBluetoothTestWidget(
-          bluetoothBloc: mockBluetoothBloc,
-          child: const SizedBox.shrink(),
-        ),
+      final backButton = find.byWidgetPredicate(
+        (widget) =>
+            widget is MechanixIconButton &&
+            widget.icon is ImageIcon &&
+            ((widget.icon as ImageIcon).image as AssetImage).assetName ==
+                SettingIcons.back,
       );
+
+      await tester.tap(backButton);
       await tester.pumpAndSettle();
 
-      verify(
-        () => mockBluetoothBloc.add(const StopBluetoothDiscovery()),
-      ).called(1);
+      verify(() => navigatorObserver.didPop(any(), any())).called(1);
     });
 
     testWidgets('shows snackbar on connectionFailed error with device name', (

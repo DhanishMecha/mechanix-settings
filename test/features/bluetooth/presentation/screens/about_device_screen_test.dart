@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:widgets/widgets.dart';
@@ -283,6 +286,91 @@ void main() {
                 SettingIcons.check,
       );
       expect(tester.widget<MechanixIconButton>(checkButton).onPressed, isNull);
+    });
+  });
+
+  group('when Bluetooth turns off', () {
+    late StreamController<BluetoothState> states;
+
+    // A previous page that opens About device, like the Bluetooth page.
+    Future<void> openAboutScreen(WidgetTester tester) async {
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AboutDeviceScreen()),
+              ),
+              child: const Text('bluetooth page'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('bluetooth page'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AboutDeviceScreen), findsOneWidget);
+    }
+
+    setUp(() {
+      states = StreamController<BluetoothState>();
+      whenListen(
+        mockBluetoothBloc,
+        states.stream,
+        initialState: const BluetoothState(
+          isBluetoothOn: true,
+          localDeviceName: 'cometd',
+        ),
+      );
+    });
+
+    tearDown(() => states.close());
+
+    testWidgets('goes back to the Bluetooth page', (tester) async {
+      await openAboutScreen(tester);
+
+      // Bluetooth turned off elsewhere, e.g. from quick settings.
+      states.add(const BluetoothState(localDeviceName: 'cometd'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AboutDeviceScreen), findsNothing);
+      expect(find.text('bluetooth page'), findsOneWidget);
+    });
+
+    testWidgets('closes the rename sheet too and goes back', (tester) async {
+      await openAboutScreen(tester);
+
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is MechanixIconButton &&
+              widget.icon is Image &&
+              ((widget.icon as Image).image as AssetImage).assetName ==
+                  SettingIcons.edit,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+
+      states.add(const BluetoothState(localDeviceName: 'cometd'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(AboutDeviceScreen), findsNothing);
+      expect(find.text('bluetooth page'), findsOneWidget);
+      verifyNever(() => mockBluetoothBloc.add(any()));
+    });
+
+    testWidgets('stays while Bluetooth stays on', (tester) async {
+      await openAboutScreen(tester);
+
+      states.add(
+        const BluetoothState(isBluetoothOn: true, localDeviceName: 'renamed'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AboutDeviceScreen), findsOneWidget);
+      expect(find.text('renamed'), findsOneWidget);
     });
   });
 }

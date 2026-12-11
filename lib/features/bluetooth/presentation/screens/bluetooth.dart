@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mechanix_settings/core/constants/icons.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
+import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository_impl.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth/bluetooth_body.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
@@ -9,31 +10,22 @@ import 'package:widgets/widgets.dart';
 class BluetoothScreen extends StatefulWidget {
   const BluetoothScreen({super.key});
 
+  /// The page with its own bloc and BlueZ connection. Both start when the
+  /// page opens and close when it does, so nothing Bluetooth runs in
+  /// Settings while another page is shown.
+  static Widget page() {
+    return BlocProvider(
+      create: (_) =>
+          BluetoothBloc(BluetoothRepositoryImpl())..add(const LoadBluetooth()),
+      child: const BluetoothScreen(),
+    );
+  }
+
   @override
   State<BluetoothScreen> createState() => _BluetoothScreenState();
 }
 
 class _BluetoothScreenState extends State<BluetoothScreen> {
-  late final BluetoothBloc _bloc;
-
-  @override
-  void initState() {
-    super.initState();
-    _bloc = context.read<BluetoothBloc>();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _bloc.add(const ScanBluetoothDevices());
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _bloc.add(const StopBluetoothDiscovery());
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
