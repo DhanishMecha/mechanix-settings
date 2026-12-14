@@ -488,6 +488,29 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   }
 
   @override
+  Future<void> stopDiscovery() async {
+    try {
+      final adapter = await getBluezAdapter();
+
+      if (adapter == null) {
+        return;
+      }
+
+      try {
+        await adapter.stopDiscovery();
+      } on BlueZFailedException catch (e) {
+        // BlueZ answers "Failed: No discovery started" when this app has no
+        // scan of its own, e.g. it was already stopped. Nothing to stop.
+        AppLogger.i('Discovery already stopped (${e.message})');
+      }
+
+      _scanningController.add(false);
+    } catch (e, stack) {
+      AppLogger.e('Failed to stop bluetooth discovery: $e', stack: stack);
+    }
+  }
+
+  @override
   Future<void> pairDevice(String address) async {
     try {
       await _ensureConnected();

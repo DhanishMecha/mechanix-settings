@@ -157,7 +157,37 @@ void main() {
       ),
     );
 
-    test('initializes and triggers RefreshDeviceList if bluetooth is on', () {
+    test('starts discovery once loaded if the page opened first', () {
+      fakeAsync((async) {
+        when(
+          () => mockRepository.isBluetoothEnabled(),
+        ).thenAnswer((_) async => true);
+        when(
+          () => mockRepository.isDiscoverable(),
+        ).thenAnswer((_) async => false);
+        when(
+          () => mockRepository.getLocalDeviceName(),
+        ).thenAnswer((_) async => 'comet');
+        when(
+          () => mockRepository.getPairedDevices(),
+        ).thenAnswer((_) async => []);
+        when(() => mockRepository.startDiscovery()).thenAnswer((_) async {});
+
+        final localBloc = BluetoothBloc(mockRepository);
+
+        // The page asks before loading has found Bluetooth on.
+        localBloc
+          ..add(const ScanBluetoothDevices())
+          ..add(const LoadBluetooth());
+        async.elapse(const Duration(seconds: 20));
+
+        localBloc.close();
+
+        verify(() => mockRepository.startDiscovery()).called(1);
+      });
+    });
+
+    test('initializes without starting discovery if bluetooth is on', () {
       fakeAsync((async) {
         when(
           () => mockRepository.isBluetoothEnabled(),
@@ -168,7 +198,6 @@ void main() {
         when(
           () => mockRepository.getLocalDeviceName(),
         ).thenAnswer((_) async => 'comet');
-        when(() => mockRepository.startDiscovery()).thenAnswer((_) async => {});
         when(
           () => mockRepository.getPairedDevices(),
         ).thenAnswer((_) async => [testSavedDevice]);
@@ -194,8 +223,8 @@ void main() {
           ),
         );
 
-        // Verifying RefreshDeviceList calls occurred
-        verify(() => mockRepository.startDiscovery()).called(1);
+        // Discovery is left to the Bluetooth page.
+        verifyNever(() => mockRepository.startDiscovery());
       });
     });
   });
@@ -352,7 +381,7 @@ void main() {
 
   group('ScanBluetoothDevices', () {
     blocTest<BluetoothBloc, BluetoothState>(
-      'triggers RefreshDeviceList if Bluetooth is on',
+      'starts discovery if Bluetooth is on',
       seed: () => const BluetoothState(isBluetoothOn: true),
       build: () {
         when(() => mockRepository.startDiscovery()).thenAnswer((_) async => {});
@@ -374,6 +403,33 @@ void main() {
       act: (bloc) => bloc.add(const ScanBluetoothDevices()),
       verify: (_) {
         verifyNever(() => mockRepository.startDiscovery());
+      },
+    );
+
+    final started = Completer<void>();
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'stops the scan if the page closed while it was starting',
+      seed: () => const BluetoothState(isBluetoothOn: true),
+      build: () {
+        when(
+          () => mockRepository.startDiscovery(),
+        ).thenAnswer((_) => started.future);
+        when(() => mockRepository.stopDiscovery()).thenAnswer((_) async {});
+        return bluetoothBloc;
+      },
+      act: (bloc) async {
+        // The page opens and closes before BlueZ has started discovery.
+        bloc.add(const ScanBluetoothDevices());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(const StopBluetoothDiscovery());
+        await Future<void>.delayed(Duration.zero);
+
+        started.complete();
+      },
+      verify: (_) {
+        // Once by the page, once more after the late start.
+        verify(() => mockRepository.stopDiscovery()).called(2);
       },
     );
   });
@@ -550,8 +606,8 @@ void main() {
     );
 
     blocTest<BluetoothBloc, BluetoothState>(
-      'BluetoothPowerChanged on power-on starts discovery and leaves '
-      'the device list to the repository stream',
+      'BluetoothPowerChanged on power-on with the page open starts discovery '
+      'and leaves the device list to the repository stream',
       seed: () => const BluetoothState(),
       build: () {
         when(
@@ -560,11 +616,42 @@ void main() {
         when(() => mockRepository.startDiscovery()).thenAnswer((_) async {});
         return bluetoothBloc;
       },
-      act: (bloc) => bloc.add(const BluetoothPowerChanged(true)),
+      // Bluetooth is off, so opening the page only records that it is open.
+      act: (bloc) => bloc
+        ..add(const ScanBluetoothDevices())
+        ..add(const BluetoothPowerChanged(true)),
       expect: () => [const BluetoothState(isBluetoothOn: true)],
       verify: (_) {
         verify(() => mockRepository.startDiscovery()).called(1);
         verifyNever(() => mockRepository.getPairedDevices());
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'BluetoothPowerChanged on power-on does not scan with the page closed',
+      seed: () => const BluetoothState(),
+      build: () => bluetoothBloc,
+      act: (bloc) => bloc.add(const BluetoothPowerChanged(true)),
+      expect: () => [const BluetoothState(isBluetoothOn: true)],
+      verify: (_) {
+        verifyNever(() => mockRepository.startDiscovery());
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'BluetoothPowerChanged on power-on does not scan after the page closed',
+      seed: () => const BluetoothState(),
+      build: () {
+        when(() => mockRepository.stopDiscovery()).thenAnswer((_) async {});
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc
+        ..add(const ScanBluetoothDevices())
+        ..add(const StopBluetoothDiscovery())
+        ..add(const BluetoothPowerChanged(true)),
+      expect: () => [const BluetoothState(isBluetoothOn: true)],
+      verify: (_) {
+        verifyNever(() => mockRepository.startDiscovery());
       },
     );
 

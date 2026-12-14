@@ -13,9 +13,8 @@ export 'bluetooth_event.dart';
 export 'bluetooth_state.dart';
 
 /// Starts with [BluetoothState.isLoading] set and loads only when its owner
-/// adds [LoadBluetooth]: `BluetoothScreen.page()` does so when it creates it.
-/// Anything else that creates this bloc must add it too, or its switch stays
-/// disabled.
+/// adds [LoadBluetooth]: `main.dart` does so when it creates it. Anything else
+/// that creates this bloc must add it too, or its switch stays disabled.
 class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   final BluetoothRepository _repository;
 
@@ -25,6 +24,10 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   StreamSubscription? _discoverableSub;
   StreamSubscription<List<BluetoothDevice>>? _devicesSub;
   StreamSubscription<String>? _localNameSub;
+
+  /// Whether the Bluetooth page is open and wants discovery running: set by
+  /// [ScanBluetoothDevices], cleared by [StopBluetoothDiscovery].
+  bool _scanWanted = false;
 
   BluetoothBloc(this._repository)
     : super(const BluetoothState(isLoading: true)) {
@@ -44,6 +47,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     on<BluetoothDiscoverableChanged>(_onDiscoverableChanged);
     on<BluetoothDevicesUpdated>(_onDevicesChanged);
     on<BluetoothLocalNameChanged>(_onLocalNameChanged);
+    on<StopBluetoothDiscovery>(_onStopBluetoothDiscovery);
   }
 
   /// Initializes Bluetooth and listens for BlueZ state changes.
@@ -52,7 +56,9 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   /// - Bluetooth power state
   /// - Local adapter name
   /// - Previously paired devices
-  /// - Starts discovery when Bluetooth is enabled
+  ///
+  /// It starts discovery only if the Bluetooth page is already open: the page
+  /// may ask for a scan before loading has found Bluetooth on.
   Future<void> _onLoadBluetooth(
     LoadBluetooth event,
     Emitter<BluetoothState> emit,
@@ -128,7 +134,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       );
 
       if (isPowered) {
-        await _repository.startDiscovery();
+        await _startDiscoveryIfWanted();
       }
     } catch (e, stackTrace) {
       AppLogger.e('Failed to load bluetooth devices: $e', stack: stackTrace);
@@ -207,12 +213,14 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     ScanBluetoothDevices event,
     Emitter<BluetoothState> emit,
   ) async {
+    _scanWanted = true;
+
     try {
       if (!state.isBluetoothOn) {
         return;
       }
 
-      await _repository.startDiscovery();
+      await _startDiscoveryIfWanted();
     } catch (e, stackTrace) {
       AppLogger.e('Failed to start bluetooth discovery: $e', stack: stackTrace);
     }
@@ -378,7 +386,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   // - Clears discoverable state and device lists.
   //
   // When Bluetooth is enabled again:
-  // - Automatically restarts Bluetooth discovery.
+  // - Restarts Bluetooth discovery, if the Bluetooth page is open.
   Future<void> _onPowerChanged(
     BluetoothPowerChanged event,
     Emitter emit,
@@ -402,7 +410,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     // Bluetooth has been powered on again. The repository sends the
     // device list itself, through devicesStream.
     try {
-      await _repository.startDiscovery();
+      await _startDiscoveryIfWanted();
     } catch (e, stackTrace) {
       AppLogger.e(
         'Failed to restart Bluetooth discovery after power on: $e',
@@ -464,6 +472,36 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
         connectingDevices: updatedConnecting,
       ),
     );
+  }
+
+  Future<void> _onStopBluetoothDiscovery(
+    StopBluetoothDiscovery event,
+    Emitter<BluetoothState> emit,
+  ) async {
+    _scanWanted = false;
+
+    try {
+      await _repository.stopDiscovery();
+    } catch (e, stackTrace) {
+      AppLogger.e('Failed to stop bluetooth discovery: $e', stack: stackTrace);
+    }
+  }
+
+  /// Starts discovery if the Bluetooth page is open.
+  ///
+  /// Events of different types run at the same time, so the page can close
+  /// while BlueZ is still starting discovery, and its stop can arrive first.
+  /// Checking again afterwards stops the scan that nothing wants any more.
+  Future<void> _startDiscoveryIfWanted() async {
+    if (!_scanWanted) {
+      return;
+    }
+
+    await _repository.startDiscovery();
+
+    if (!_scanWanted) {
+      await _repository.stopDiscovery();
+    }
   }
 
   /// Releases stream subscriptions and Bluetooth resources.

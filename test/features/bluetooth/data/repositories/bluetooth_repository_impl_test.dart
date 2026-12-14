@@ -376,6 +376,54 @@ void main() {
         verifyNever(() => mockAdapter.startDiscovery());
       },
     );
+
+    test('stopDiscovery calls adapter stopDiscovery', () async {
+      await repository.init();
+      when(() => mockAdapter.stopDiscovery()).thenAnswer((_) async {});
+
+      await repository.stopDiscovery();
+      verify(() => mockAdapter.stopDiscovery()).called(1);
+    });
+
+    test('stopDiscovery treats BlueZ Failed as already stopped', () async {
+      await repository.init();
+      when(() => mockAdapter.stopDiscovery()).thenThrow(
+        BlueZFailedException(
+          DBusMethodErrorResponse('org.bluez.Error.Failed', [
+            const DBusString('No discovery started'),
+          ]),
+        ),
+      );
+
+      final scanningStates = <bool>[];
+      final sub = repository.scanningStream.listen(scanningStates.add);
+
+      await repository.stopDiscovery();
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+
+      // Not scanning, as when the stop succeeds.
+      expect(scanningStates, [false]);
+    });
+
+    test('stopDiscovery does not report stopped on other errors', () async {
+      await repository.init();
+      when(() => mockAdapter.stopDiscovery()).thenThrow(
+        BlueZNotReadyException(
+          DBusMethodErrorResponse('org.bluez.Error.NotReady'),
+        ),
+      );
+
+      final scanningStates = <bool>[];
+      final sub = repository.scanningStream.listen(scanningStates.add);
+
+      // Should not throw: the error is logged.
+      await repository.stopDiscovery();
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+
+      expect(scanningStates, isEmpty);
+    });
   });
 
   group('Device interactions', () {

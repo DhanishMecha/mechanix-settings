@@ -88,7 +88,7 @@ class SettingsMenuScreenState extends State<SettingsMenuScreen> {
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (context) => BluetoothScreen.page(),
+                          builder: (context) => const BluetoothScreen(),
                         ),
                       );
                     },

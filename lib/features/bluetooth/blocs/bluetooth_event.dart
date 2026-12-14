@@ -103,3 +103,7 @@ class BluetoothLocalNameChanged extends BluetoothEvent {
   @override
   List<Object?> get props => [name];
 }
+
+class StopBluetoothDiscovery extends BluetoothEvent {
+  const StopBluetoothDiscovery();
+}
