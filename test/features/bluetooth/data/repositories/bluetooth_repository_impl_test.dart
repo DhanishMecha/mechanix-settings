@@ -40,8 +40,10 @@ void main() {
     required bool paired,
     bool trusted = false,
     String icon = '',
+    BlueZAdapter? adapter,
   }) {
     final mockDevice = MockBlueZDevice();
+    when(() => mockDevice.adapter).thenAnswer((_) => adapter ?? mockAdapter);
     when(() => mockDevice.name).thenReturn(name);
     when(() => mockDevice.alias).thenReturn(alias);
     when(() => mockDevice.address).thenReturn(address);
@@ -131,6 +133,7 @@ void main() {
       repository.devicesStream.listen(devices.add);
 
       // The old bluetoothd removes the adapter...
+      when(() => mockClient.adapters).thenReturn([]);
       adapterRemovedController.add(mockAdapter);
       await Future.delayed(Duration.zero);
 
@@ -192,18 +195,100 @@ void main() {
       expect(await repository.isBluetoothEnabled(), isTrue);
     });
 
-    test('ignores another adapter being added or removed', () async {
-      await repository.init();
-      final power = <bool>[];
-      repository.powerStream.listen(power.add);
+    group('adapter choice', () {
+      late MockBlueZAdapter hci1;
 
-      final other = newAdapter(address: '00:11:22:33:44:55');
-      adapterAddedController.add(other);
-      adapterRemovedController.add(other);
-      await Future.delayed(Duration.zero);
+      setUp(() {
+        hci1 = newAdapter(address: '00:1A:7D:DA:71:13');
+      });
 
-      expect(power, isEmpty);
-      expect(await repository.isBluetoothEnabled(), isTrue);
+      test('starts on the first adapter', () async {
+        when(() => mockClient.adapters).thenReturn([mockAdapter, hci1]);
+        await repository.init();
+
+        expect(await repository.getBluezAdapter(), mockAdapter);
+      });
+
+      test(
+        'switches to one added after start-up, showing only its devices',
+        () async {
+          final hci0Phone = createMockDevice(
+            name: 'hci0 phone',
+            alias: '',
+            address: 'AA:AA:AA:AA:AA:AA',
+            connected: false,
+            paired: true,
+          );
+          final hci1Phone = createMockDevice(
+            name: 'hci1 phone',
+            alias: '',
+            address: 'BB:BB:BB:BB:BB:BB',
+            connected: false,
+            paired: true,
+            adapter: hci1,
+          );
+          when(() => mockClient.devices).thenReturn([hci0Phone, hci1Phone]);
+          await repository.init();
+          final devices = <List<BluetoothDevice>>[];
+          repository.devicesStream.listen(devices.add);
+
+          when(() => mockClient.adapters).thenReturn([mockAdapter, hci1]);
+          adapterAddedController.add(hci1);
+          await Future.delayed(Duration.zero);
+
+          expect(await repository.getBluezAdapter(), hci1);
+          expect(devices.last.map((d) => d.name), ['hci1 phone']);
+        },
+      );
+
+      test(
+        'goes back to the first adapter when the one in use is removed',
+        () async {
+          await repository.init();
+          when(() => mockClient.adapters).thenReturn([mockAdapter, hci1]);
+          adapterAddedController.add(hci1);
+          await Future.delayed(Duration.zero);
+          expect(await repository.getBluezAdapter(), hci1);
+
+          when(() => mockClient.adapters).thenReturn([mockAdapter]);
+          adapterRemovedController.add(hci1);
+          await Future.delayed(Duration.zero);
+
+          expect(await repository.getBluezAdapter(), mockAdapter);
+        },
+      );
+
+      test('leaves out a device whose adapter is already gone', () async {
+        final orphan = createMockDevice(
+          name: 'orphan',
+          alias: '',
+          address: 'CC:CC:CC:CC:CC:CC',
+          connected: false,
+          paired: true,
+        );
+        // What bluez's `adapter` getter throws once the adapter is gone.
+        when(() => orphan.adapter).thenThrow(TypeError());
+        when(() => mockClient.devices).thenReturn([orphan]);
+        await repository.init();
+
+        expect(await repository.getPairedDevices(), isEmpty);
+      });
+
+      test('ignores the removal of an adapter not in use', () async {
+        await repository.init();
+        when(() => mockClient.adapters).thenReturn([mockAdapter, hci1]);
+        adapterAddedController.add(hci1);
+        await Future.delayed(Duration.zero);
+        final power = <bool>[];
+        repository.powerStream.listen(power.add);
+
+        when(() => mockClient.adapters).thenReturn([hci1]);
+        adapterRemovedController.add(mockAdapter);
+        await Future.delayed(Duration.zero);
+
+        expect(power, isEmpty);
+        expect(await repository.getBluezAdapter(), hci1);
+      });
     });
   });
 
@@ -525,6 +610,51 @@ void main() {
       await repository.connectToDevice('11:22:33:44:55:66');
 
       verify(() => mockDevice.connect()).called(1);
+    });
+
+    group('connectToDevice when BlueZ fails', () {
+      late MockBlueZDevice device;
+
+      setUp(() {
+        device = createMockDevice(
+          name: 'Phone',
+          alias: '',
+          address: '11:22:33:44:55:66',
+          connected: false,
+          paired: true,
+        );
+        when(() => mockClient.devices).thenReturn([device]);
+      });
+
+      void failConnect(String message) {
+        when(() => device.connect()).thenThrow(
+          BlueZFailedException(
+            DBusMethodErrorResponse('org.bluez.Error.Failed', [
+              DBusString(message),
+            ]),
+          ),
+        );
+      }
+
+      test('reports a missing pairing key', () async {
+        failConnect('br-connection-key-missing');
+        await repository.init();
+
+        expect(
+          () => repository.connectToDevice('11:22:33:44:55:66'),
+          throwsA(isA<BluetoothKeyMissingException>()),
+        );
+      });
+
+      test('passes on any other failure', () async {
+        failConnect('br-connection-page-timeout');
+        await repository.init();
+
+        expect(
+          () => repository.connectToDevice('11:22:33:44:55:66'),
+          throwsA(isA<BlueZFailedException>()),
+        );
+      });
     });
 
     test('disconnectFromDevice calls disconnect on matching device', () async {

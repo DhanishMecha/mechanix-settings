@@ -385,6 +385,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'This device will be removed from your saved Bluetooth devices.';
 
   @override
+  String bluetoothPairingLostPrompt(String name) {
+    return '“$name” forgot this pairing';
+  }
+
+  @override
+  String get bluetoothPairingLostDescription =>
+      'To connect again, forget it here too, then pair the two devices again.';
+
+  @override
   String get connectionRequest => 'Connection request';
 
   @override

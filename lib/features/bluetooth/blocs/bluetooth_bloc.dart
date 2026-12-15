@@ -285,6 +285,19 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
 
     try {
       await _repository.connectToDevice(macAddress);
+    } on BluetoothKeyMissingException {
+      final updatedConnecting = {...state.connectingDevices}
+        ..remove(macAddress);
+
+      emit(
+        state.copyWith(
+          connectingDevices: updatedConnecting,
+          error: BluetoothFailure(
+            type: BluetoothErrorType.pairingLost,
+            data: {'deviceName': event.device.name, 'macAddress': macAddress},
+          ),
+        ),
+      );
     } catch (e, stackTrace) {
       AppLogger.e(
         'Failed to connect to bluetooth device: $e',

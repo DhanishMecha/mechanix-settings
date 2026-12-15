@@ -525,6 +525,30 @@ void main() {
             ),
       ],
     );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'emits pairingLost when the other device forgot the pairing',
+      seed: () => const BluetoothState(),
+      build: () {
+        when(
+          () => mockRepository.connectToDevice(any()),
+        ).thenThrow(const BluetoothKeyMissingException());
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(ConnectToDeviceEvent(testSavedDevice)),
+      expect: () => [
+        BluetoothState(connectingDevices: {testSavedDevice.macAddress}),
+        BluetoothState(
+          error: BluetoothFailure(
+            type: BluetoothErrorType.pairingLost,
+            data: {
+              'deviceName': testSavedDevice.name,
+              'macAddress': testSavedDevice.macAddress,
+            },
+          ),
+        ),
+      ],
+    );
   });
 
   group('DisconnectFromDeviceEvent', () {

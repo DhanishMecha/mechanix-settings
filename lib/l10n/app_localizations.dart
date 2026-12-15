@@ -790,6 +790,18 @@ abstract class AppLocalizations {
   /// **'This device will be removed from your saved Bluetooth devices.'**
   String get forgetDeviceDescription;
 
+  /// Title shown when connecting fails because the other device no longer has the pairing
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” forgot this pairing'**
+  String bluetoothPairingLostPrompt(String name);
+
+  /// No description provided for @bluetoothPairingLostDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'To connect again, forget it here too, then pair the two devices again.'**
+  String get bluetoothPairingLostDescription;
+
   /// No description provided for @connectionRequest.
   ///
   /// In en, this message translates to:

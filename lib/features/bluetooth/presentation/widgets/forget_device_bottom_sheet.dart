@@ -3,9 +3,13 @@ import 'package:mechanix_settings/core/constants/icons.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
+/// Asks to forget [deviceName]. [title] and [description] replace the usual
+/// forget text.
 Future<bool> showForgetDeviceBottomSheet({
   required BuildContext context,
   required String deviceName,
+  String? title,
+  String? description,
 }) async {
   final theme = Theme.of(context);
   final l10n = AppLocalizations.of(context)!;
@@ -27,14 +31,14 @@ Future<bool> showForgetDeviceBottomSheet({
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              l10n.forgetDevicePrompt(deviceName),
+              title ?? l10n.forgetDevicePrompt(deviceName),
               style: theme.textTheme.headlineSmall?.copyWith(
                 color: colorScheme.onPrimary,
               ),
             ),
             const SizedBox(height: 12),
             Text(
-              l10n.forgetDeviceDescription,
+              description ?? l10n.forgetDeviceDescription,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),

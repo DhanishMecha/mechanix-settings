@@ -1,8 +1,10 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mechanix_settings/core/constants/icons.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth/bluetooth_body.dart';
+import 'package:mechanix_settings/features/bluetooth/presentation/widgets/forget_device_bottom_sheet.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
@@ -79,6 +81,13 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
                   message = l10n.bluetoothConnectionFailed;
                 }
                 break;
+              case BluetoothErrorType.pairingLost:
+                _askToForget(
+                  context,
+                  deviceName ?? '',
+                  failure.data?['macAddress'] as String?,
+                );
+                return;
               case BluetoothErrorType.pairingFailed:
                 if (deviceName != null) {
                   message = l10n.bluetoothPairingFailedWithName(deviceName);
@@ -116,5 +125,29 @@ class _BluetoothScreenState extends State<BluetoothScreen> {
         child: const BluetoothBody(),
       ),
     );
+  }
+
+  /// The other device forgot the pairing: offer to forget it here too, so
+  /// the two can pair again.
+  Future<void> _askToForget(
+    BuildContext context,
+    String deviceName,
+    String? macAddress,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showForgetDeviceBottomSheet(
+      context: context,
+      deviceName: deviceName,
+      title: l10n.bluetoothPairingLostPrompt(deviceName),
+      description: l10n.bluetoothPairingLostDescription,
+    );
+    if (!confirmed) return;
+
+    final device = _bloc.state.pairedDevices.firstWhereOrNull(
+      (d) => d.macAddress == macAddress,
+    );
+    if (device != null) {
+      _bloc.add(ForgetDeviceEvent(device));
+    }
   }
 }

@@ -3,6 +3,10 @@ import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_devic
 
 enum BluetoothErrorType {
   connectionFailed,
+
+  /// The other device forgot the pairing; it must be forgotten here and
+  /// paired again.
+  pairingLost,
   pairingFailed,
   disconnectFailed,
   forgetFailed,

@@ -226,6 +226,16 @@
     }
   },
   "forgetDeviceDescription": "This device will be removed from your saved Bluetooth devices.",
+  "bluetoothPairingLostPrompt": "“{name}” forgot this pairing",
+  "@bluetoothPairingLostPrompt": {
+    "description": "Title shown when connecting fails because the other device no longer has the pairing",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothPairingLostDescription": "To connect again, forget it here too, then pair the two devices again.",
   "connectionRequest": "Connection request",
   "enterCodeToConnect": "Enter code to connect to",
   "aboutDevice": "About Device",

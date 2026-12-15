@@ -111,7 +111,11 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         return;
       }
 
-      await _useAdapter(_client.adapters.first);
+      // Start on the first adapter, the one BlueZ lists first; one added
+      // while the app is open takes over, see _followAdapterChanges.
+      final adapter = _client.adapters.first;
+      AppLogger.i('Using first bluetooth adapter: ${adapter.address}');
+      await _useAdapter(adapter);
     } catch (e, stackTrace) {
       AppLogger.e(
         'Failed to initialize Bluetooth repository: $e',
@@ -131,6 +135,12 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   Future<void> _useAdapter(BlueZAdapter adapter) async {
     _adapter = adapter;
 
+    // Device subscriptions belong to the previous adapter's devices.
+    for (final subscription in _devicePropSubs.values) {
+      subscription.cancel();
+    }
+    _devicePropSubs.clear();
+
     _setupAdapterListeners();
     _setupClientListeners();
     await _initBatteryTracking();
@@ -141,22 +151,37 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   /// BlueZ removes its adapter and adds it back as a new object when
   /// bluetoothd restarts, and an adapter can also appear after start-up.
   /// Follow both, so the app never keeps an adapter BlueZ no longer updates.
+  /// An adapter that is added while the app is open takes over; when the
+  /// adapter in use is removed, the first of those left is used.
   void _followAdapterChanges() {
     _adapterAddedSub = _client.adapterAdded.listen((adapter) async {
-      if (_adapter != null) return;
-
-      AppLogger.i('Bluetooth adapter added: ${adapter.address}');
       try {
+        AppLogger.i('Using added bluetooth adapter: ${adapter.address}');
         await _useAdapter(adapter);
       } catch (e, stack) {
         AppLogger.e('Failed to use bluetooth adapter: $e', stack: stack);
       }
     });
 
-    _adapterRemovedSub = _client.adapterRemoved.listen((adapter) {
+    _adapterRemovedSub = _client.adapterRemoved.listen((adapter) async {
       if (adapter.address != _adapter?.address) return;
 
       AppLogger.i('Bluetooth adapter removed: ${adapter.address}');
+
+      // The bluez package drops the adapter from this list before reporting
+      // its removal.
+      final remaining = _client.adapters;
+      if (remaining.isNotEmpty) {
+        try {
+          final first = remaining.first;
+          AppLogger.i('Using remaining bluetooth adapter: ${first.address}');
+          await _useAdapter(first);
+          return;
+        } catch (e, stack) {
+          AppLogger.e('Failed to use bluetooth adapter: $e', stack: stack);
+        }
+      }
+
       _adapterPropsSub?.cancel();
       _adapterPropsSub = null;
       _adapter = null;
@@ -285,19 +310,33 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   void _setupClientListeners() {
     _deviceAddedSub?.cancel();
     _deviceAddedSub = _client.deviceAdded.listen((device) {
+      if (!_isOnCurrentAdapter(device)) return;
       _subscribeToDeviceProps(device);
       _emitDevices();
     });
 
     _deviceRemovedSub?.cancel();
     _deviceRemovedSub = _client.deviceRemoved.listen((device) {
+      if (!_isOnCurrentAdapter(device)) return;
       _devicePropSubs[device.address]?.cancel();
       _devicePropSubs.remove(device.address);
       _emitDevices();
     });
 
-    for (final device in _client.devices) {
+    for (final device in _client.devices.where(_isOnCurrentAdapter)) {
       _subscribeToDeviceProps(device);
+    }
+  }
+
+  /// [BlueZClient.devices] holds the devices of every adapter; only those of
+  /// the adapter in use are shown.
+  bool _isOnCurrentAdapter(BlueZDevice device) {
+    try {
+      return device.adapter.address == _adapter?.address;
+    } on TypeError {
+      // The device's adapter is already gone: bluez's `adapter` getter
+      // fails its null check.
+      return false;
     }
   }
 
@@ -335,7 +374,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
     final devices = <BluetoothDevice>[];
 
-    for (final device in _client.devices) {
+    for (final device in _client.devices.where(_isOnCurrentAdapter)) {
       final mapped = _mapToBluetoothDevice(device);
 
       // Ignore anonymous scanned devices that only expose MAC address.
@@ -563,6 +602,9 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     'org.bluez.Error.AuthenticationRejected',
   };
 
+  /// BlueZ's message when the other device no longer has the pairing key.
+  static const _keyMissingError = 'br-connection-key-missing';
+
   @override
   Future<void> connectToDevice(String address) async {
     try {
@@ -582,6 +624,10 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       AppLogger.i('Connect request completed for ${device.address}');
     } catch (e, stack) {
+      if (e is BlueZFailedException && e.message == _keyMissingError) {
+        AppLogger.e('Pairing key missing for $address: $e', stack: stack);
+        throw const BluetoothKeyMissingException();
+      }
       AppLogger.e('Failed to connect bluetooth device: $e', stack: stack);
       rethrow;
     }
@@ -690,7 +736,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
   BlueZDevice? _findDevice(String address) {
     return _client.devices.firstWhereOrNull(
-      (device) => device.address == address,
+      (device) => device.address == address && _isOnCurrentAdapter(device),
     );
   }
 
