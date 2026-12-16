@@ -228,7 +228,7 @@ class _Sending extends StatelessWidget {
     return BlocBuilder<BluetoothSendBloc, BluetoothSendState>(
       builder: (context, state) {
         final progress = state.progress;
-        final index = progress?.fileIndex ?? 0;
+        final index = progress?.fileIndex ?? state.sentCount;
         // Until the first file starts, obexd is still connecting.
         final fraction = progress != null && progress.size > 0
             ? progress.transferred / progress.size
@@ -264,16 +264,10 @@ class _Sending extends StatelessWidget {
                 backgroundColor: theme.colorScheme.secondaryContainer,
               ),
               const Spacer(),
-              MechanixButton.outline(
+              _ActionButton(
                 key: const Key('bluetooth_send_cancel'),
-                size: ButtonSize.large,
-                widthSizing: ButtonLayoutSizing.fill,
-                icon: ImageIcon(
-                  const AssetImage(SettingIcons.cancel),
-                  size: 32,
-                  color: theme.colorScheme.onSurface,
-                ),
-                label: l10n.cancel.toUpperCase(),
+                icon: SettingIcons.cancel,
+                label: l10n.cancel,
                 onPressed: () => closeBluetoothSend(context),
               ),
             ],
@@ -314,16 +308,22 @@ class _Finished extends StatelessWidget {
         ),
         FileTransferFailure.cancelled || null => null,
       },
+      onRetry: state.error == null
+          ? null
+          : () => context.read<BluetoothSendBloc>().add(
+              const RetrySendingFiles(),
+            ),
     );
   }
 }
 
-/// A closing message with a Done button.
+/// A closing message with a Done button, and Retry when there is [onRetry].
 class _Message extends StatelessWidget {
-  const _Message({required this.text, this.detail});
+  const _Message({required this.text, this.detail, this.onRetry});
 
   final String text;
   final String? detail;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -346,20 +346,60 @@ class _Message extends StatelessWidget {
             ),
           ],
           const Spacer(),
-          MechanixButton.outline(
-            key: const Key('bluetooth_send_done'),
-            size: ButtonSize.large,
-            widthSizing: ButtonLayoutSizing.fill,
-            icon: ImageIcon(
-              const AssetImage(SettingIcons.check),
-              size: 32,
-              color: theme.colorScheme.onSurface,
-            ),
-            label: l10n.done.toUpperCase(),
-            onPressed: () => SystemNavigator.pop(),
+          Row(
+            children: [
+              Expanded(
+                child: _ActionButton(
+                  key: const Key('bluetooth_send_done'),
+                  icon: SettingIcons.check,
+                  label: l10n.done,
+                  onPressed: () => SystemNavigator.pop(),
+                ),
+              ),
+              if (onRetry != null) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _ActionButton(
+                    key: const Key('bluetooth_send_retry'),
+                    icon: SettingIcons.refresh,
+                    label: l10n.retry,
+                    onPressed: onRetry,
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A full-width button at the bottom of the window.
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return MechanixButton.outline(
+      size: ButtonSize.large,
+      widthSizing: ButtonLayoutSizing.fill,
+      icon: ImageIcon(
+        AssetImage(icon),
+        size: 32,
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
+      label: label.toUpperCase(),
+      onPressed: onPressed,
     );
   }
 }

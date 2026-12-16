@@ -16,6 +16,11 @@ class SendFilesToDevice extends BluetoothSendEvent {
   List<Object?> get props => [device];
 }
 
+/// Sends again after a failure, from the file that failed.
+class RetrySendingFiles extends BluetoothSendEvent {
+  const RetrySendingFiles();
+}
+
 class CancelSendingFiles extends BluetoothSendEvent {
   const CancelSendingFiles();
 }

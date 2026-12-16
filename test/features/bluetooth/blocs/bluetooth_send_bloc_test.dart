@@ -120,6 +120,46 @@ void main() {
   );
 
   blocTest<BluetoothSendBloc, BluetoothSendState>(
+    'retry sends from the file that failed and clears the error',
+    setUp: () {
+      when(
+        () => repository.sendFiles(phone.macAddress, files, from: 1),
+      ).thenAnswer(
+        (_) => Stream.fromIterable([progress(1, FileTransferStatus.sent)]),
+      );
+    },
+    build: build,
+    seed: () => sending.copyWith(
+      status: BluetoothSendStatus.finished,
+      progress: progress(1, FileTransferStatus.failed),
+      sentCount: 1,
+      error: BluetoothSendError.fileFailed,
+    ),
+    act: (bloc) => bloc.add(const RetrySendingFiles()),
+    expect: () => [
+      sending.copyWith(sentCount: 1),
+      sending.copyWith(
+        progress: progress(1, FileTransferStatus.sent),
+        sentCount: 2,
+      ),
+      sending.copyWith(
+        status: BluetoothSendStatus.finished,
+        progress: progress(1, FileTransferStatus.sent),
+        sentCount: 2,
+      ),
+    ],
+  );
+
+  blocTest<BluetoothSendBloc, BluetoothSendState>(
+    'retry does nothing when every file was sent',
+    build: build,
+    seed: () =>
+        sending.copyWith(status: BluetoothSendStatus.finished, sentCount: 2),
+    act: (bloc) => bloc.add(const RetrySendingFiles()),
+    expect: () => <BluetoothSendState>[],
+  );
+
+  blocTest<BluetoothSendBloc, BluetoothSendState>(
     'ignores a second device once sending has started',
     setUp: () {
       when(

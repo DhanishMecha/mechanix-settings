@@ -32,11 +32,15 @@ class BluetoothTransferRepositoryImpl implements BluetoothTransferRepository {
   DBusClient get _bus => _injectedBus ?? (_ownBus ??= DBusClient.session());
 
   @override
-  Stream<FileTransferProgress> sendFiles(String address, List<String> paths) {
+  Stream<FileTransferProgress> sendFiles(
+    String address,
+    List<String> paths, {
+    int from = 0,
+  }) {
     final controller = StreamController<FileTransferProgress>();
     controller.onListen = () async {
       try {
-        await _send(address, paths, controller.add);
+        await _send(address, paths, from, controller.add);
       } catch (e, stack) {
         AppLogger.e('Failed to send files over bluetooth: $e', stack: stack);
         controller.addError(e, stack);
@@ -50,6 +54,7 @@ class BluetoothTransferRepositoryImpl implements BluetoothTransferRepository {
   Future<void> _send(
     String address,
     List<String> paths,
+    int from,
     void Function(FileTransferProgress) report,
   ) async {
     _cancelled = false;
@@ -100,7 +105,7 @@ class BluetoothTransferRepositoryImpl implements BluetoothTransferRepository {
       AppLogger.i('Bluetooth send session opened with $address');
 
       try {
-        await _sendEach(session, paths, report);
+        await _sendEach(session, paths, from, report);
       } finally {
         await _removeSession(client, session);
       }
@@ -113,11 +118,12 @@ class BluetoothTransferRepositoryImpl implements BluetoothTransferRepository {
   Future<void> _sendEach(
     DBusObjectPath session,
     List<String> paths,
+    int from,
     void Function(FileTransferProgress) report,
   ) async {
     final push = DBusRemoteObject(_bus, name: _service, path: session);
 
-    for (var i = 0; i < paths.length && !_cancelled; i++) {
+    for (var i = from; i < paths.length && !_cancelled; i++) {
       final fileName = paths[i].split('/').last;
       FileTransferProgress progress(
         FileTransferStatus status, {

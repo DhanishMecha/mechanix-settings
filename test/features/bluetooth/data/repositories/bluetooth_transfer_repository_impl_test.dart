@@ -217,6 +217,30 @@ void main() {
     expect(obexd.removedSessions, hasLength(1));
   });
 
+  test('carries on from the file that failed, in a new session', () async {
+    obexd.runTransfer = (transfer) => transfer.emit(status: 'error');
+    const files = ['/home/u/a.jpg', '/home/u/b.pdf', '/home/u/c.png'];
+    await repository.sendFiles(address, files, from: 1).toList();
+
+    obexd.runTransfer = (transfer) => transfer.emit(status: 'complete');
+    final updates = await repository
+        .sendFiles(address, files, from: 1)
+        .toList();
+
+    expect(obexd.sentFiles, [
+      '/home/u/b.pdf',
+      '/home/u/b.pdf',
+      '/home/u/c.png',
+    ]);
+    expect(obexd.createdSessions, hasLength(2));
+    expect(
+      updates
+          .where((u) => u.status == FileTransferStatus.sent)
+          .map((u) => u.fileIndex),
+      [1, 2],
+    );
+  });
+
   test('reports a file obexd refuses as failed', () async {
     final updates = await repository.sendFiles(address, [
       '/missing/a.jpg',

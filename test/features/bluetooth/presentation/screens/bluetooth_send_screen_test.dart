@@ -145,6 +145,15 @@ void main() {
     expect(find.text('Sent 1 of 2 to ${tPairedDevice.name}'), findsOneWidget);
     expect(find.textContaining("b.pdf wasn't sent: it was"), findsOneWidget);
 
+    final done = tester.getRect(find.byKey(const Key('bluetooth_send_done')));
+    final retry = tester.getRect(find.byKey(const Key('bluetooth_send_retry')));
+    expect(done.top, retry.top);
+    expect(done.right, lessThan(retry.left));
+
+    await tester.tap(find.byKey(const Key('bluetooth_send_retry')));
+    verify(() => sendBloc.add(const RetrySendingFiles())).called(1);
+    expect(platformCalls, isNot(contains('SystemNavigator.pop')));
+
     await tester.tap(find.byKey(const Key('bluetooth_send_done')));
     expect(platformCalls, contains('SystemNavigator.pop'));
   });
@@ -174,6 +183,21 @@ void main() {
     );
   });
 
+  testWidgets('offers no retry when every file was sent', (tester) async {
+    when(() => sendBloc.state).thenReturn(
+      const BluetoothSendState(
+        files: files,
+        status: BluetoothSendStatus.finished,
+        device: tPairedDevice,
+        sentCount: 2,
+      ),
+    );
+    await pump(tester);
+
+    expect(find.byKey(const Key('bluetooth_send_retry')), findsNothing);
+    expect(find.byKey(const Key('bluetooth_send_done')), findsOneWidget);
+  });
+
   testWidgets('says when the device cannot be reached', (tester) async {
     when(() => sendBloc.state).thenReturn(
       const BluetoothSendState(
@@ -189,6 +213,7 @@ void main() {
       find.text("Couldn't connect to ${tPairedDevice.name}"),
       findsOneWidget,
     );
+    expect(find.byKey(const Key('bluetooth_send_retry')), findsOneWidget);
   });
 
   testWidgets('says when there is nothing to send', (tester) async {

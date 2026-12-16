@@ -615,6 +615,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get done => 'Done';
 
   @override
+  String get retry => 'Retry';
+
+  @override
   String get deviceNameLimit => 'Device name cannot exceed 30 characters';
 
   @override
