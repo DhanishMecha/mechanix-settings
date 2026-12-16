@@ -341,6 +341,75 @@
   "bluetoothTurnOffFailed": "Failed to turn off Bluetooth",
   "bluetoothVisibilityFailed": "Failed to change Bluetooth visibility",
   "bluetoothRenameFailed": "Failed to rename this device",
+  "bluetoothSendTitle": "Send via Bluetooth",
+  "bluetoothSendChooseDevice": "Choose a device to send {count, plural, =1{1 file} other{{count} files}} to",
+  "@bluetoothSendChooseDevice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bluetoothSendTurnOn": "Turn on Bluetooth to send files",
+  "bluetoothSendNoFiles": "There are no files to send",
+  "bluetoothSendingTo": "Sending to {deviceName}",
+  "@bluetoothSendingTo": {
+    "placeholders": {
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothSendFileOf": "File {current} of {total}",
+  "@bluetoothSendFileOf": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "bluetoothSendSent": "Sent {sent} of {total} to {deviceName}",
+  "@bluetoothSendSent": {
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothSendConnectFailed": "Couldn't connect to {deviceName}",
+  "@bluetoothSendConnectFailed": {
+    "placeholders": {
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothSendServiceStopped": "{fileName} wasn't sent: the Bluetooth service stopped",
+  "@bluetoothSendServiceStopped": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "bluetoothSendFileFailed": "{fileName} wasn't sent: it was declined or the connection was lost",
+  "@bluetoothSendFileFailed": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "done": "Done",
   "deviceNameLimit": "Device name cannot exceed 30 characters",
   "unknownError": "An unknown error occurred",
   "autoTime": "Auto time",

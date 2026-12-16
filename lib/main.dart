@@ -19,6 +19,10 @@ import 'package:mechanix_settings/features/wireless/presentation/screens/wireles
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth.dart';
+import 'package:mechanix_settings/features/bluetooth/data/bluetooth_send_args.dart';
+import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_send_bloc.dart';
+import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_transfer_repository_impl.dart';
+import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_send_screen.dart';
 import 'package:mechanix_settings/features/battery/data/repositories/battery_repository.dart';
 import 'package:mechanix_settings/features/battery/data/repositories/battery_repository_impl.dart';
 import 'package:mechanix_settings/features/battery/blocs/battery_bloc.dart';
@@ -41,8 +45,12 @@ import 'package:mechanix_settings/features/language/blocs/language_event.dart';
 import 'package:mechanix_settings/features/language/presentation/screens/language_screen.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 
-void main() {
+/// With `mechanix_settings --bluetooth-send <path>...`, opens on the send screen
+/// for those files instead of the menu.
+void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final filesToSend = bluetoothSendFiles(args);
 
   runApp(
     MultiRepositoryProvider(
@@ -127,14 +135,29 @@ void main() {
               ..add(const LoadDisplaySettings()),
           ),
         ],
-        child: const MechanixSettingsApp(),
+        child: MechanixSettingsApp(
+          home: filesToSend == null
+              ? const SettingsMenuScreen()
+              : BlocProvider<BluetoothSendBloc>(
+                  create: (_) => BluetoothSendBloc(
+                    BluetoothTransferRepositoryImpl(),
+                    files: filesToSend,
+                  ),
+                  child: const BluetoothSendScreen(),
+                ),
+        ),
       ),
     ),
   );
 }
 
 class MechanixSettingsApp extends StatelessWidget {
-  const MechanixSettingsApp({super.key});
+  const MechanixSettingsApp({
+    super.key,
+    this.home = const SettingsMenuScreen(),
+  });
+
+  final Widget home;
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +170,7 @@ class MechanixSettingsApp extends StatelessWidget {
           theme: darkTheme,
           darkTheme: darkTheme,
           themeMode: theme.mode,
-          home: const SettingsMenuScreen(),
+          home: home,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           routes: {

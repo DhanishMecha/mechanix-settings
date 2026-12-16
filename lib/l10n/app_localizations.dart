@@ -1096,6 +1096,72 @@ abstract class AppLocalizations {
   /// **'Failed to rename this device'**
   String get bluetoothRenameFailed;
 
+  /// No description provided for @bluetoothSendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send via Bluetooth'**
+  String get bluetoothSendTitle;
+
+  /// No description provided for @bluetoothSendChooseDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a device to send {count, plural, =1{1 file} other{{count} files}} to'**
+  String bluetoothSendChooseDevice(int count);
+
+  /// No description provided for @bluetoothSendTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Bluetooth to send files'**
+  String get bluetoothSendTurnOn;
+
+  /// No description provided for @bluetoothSendNoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no files to send'**
+  String get bluetoothSendNoFiles;
+
+  /// No description provided for @bluetoothSendingTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending to {deviceName}'**
+  String bluetoothSendingTo(String deviceName);
+
+  /// No description provided for @bluetoothSendFileOf.
+  ///
+  /// In en, this message translates to:
+  /// **'File {current} of {total}'**
+  String bluetoothSendFileOf(int current, int total);
+
+  /// No description provided for @bluetoothSendSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent {sent} of {total} to {deviceName}'**
+  String bluetoothSendSent(int sent, int total, String deviceName);
+
+  /// No description provided for @bluetoothSendConnectFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t connect to {deviceName}'**
+  String bluetoothSendConnectFailed(String deviceName);
+
+  /// No description provided for @bluetoothSendServiceStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'{fileName} wasn\'t sent: the Bluetooth service stopped'**
+  String bluetoothSendServiceStopped(String fileName);
+
+  /// No description provided for @bluetoothSendFileFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{fileName} wasn\'t sent: it was declined or the connection was lost'**
+  String bluetoothSendFileFailed(String fileName);
+
+  /// No description provided for @done.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get done;
+
   /// No description provided for @deviceNameLimit.
   ///
   /// In en, this message translates to:

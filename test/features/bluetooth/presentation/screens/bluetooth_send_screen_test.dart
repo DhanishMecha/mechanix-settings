@@ -1,0 +1,200 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
+import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_send_bloc.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/file_transfer.dart';
+import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_send_screen.dart';
+import '../helpers/bluetooth_test_helpers.dart';
+
+class MockBluetoothSendBloc
+    extends MockBloc<BluetoothSendEvent, BluetoothSendState>
+    implements BluetoothSendBloc {}
+
+void main() {
+  const files = ['/home/u/a.jpg', '/home/u/b.pdf'];
+  late MockBluetoothBloc bluetoothBloc;
+  late MockBluetoothSendBloc sendBloc;
+  late List<String> platformCalls;
+
+  setUpAll(registerBluetoothFallbackValues);
+
+  setUp(() {
+    bluetoothBloc = MockBluetoothBloc();
+    sendBloc = MockBluetoothSendBloc();
+    when(() => bluetoothBloc.state).thenReturn(
+      const BluetoothState(
+        isBluetoothOn: true,
+        isScanning: true,
+        pairedDevices: [tPairedDevice],
+        discoveredDevices: [tDiscoveredDevice],
+      ),
+    );
+    when(
+      () => sendBloc.state,
+    ).thenReturn(const BluetoothSendState(files: files));
+  });
+
+  Future<void> pump(WidgetTester tester) async {
+    platformCalls = [];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        platformCalls.add(call.method);
+        return null;
+      },
+    );
+    await tester.pumpWidget(
+      createBluetoothTestWidget(
+        bluetoothBloc: bluetoothBloc,
+        child: BlocProvider<BluetoothSendBloc>.value(
+          value: sendBloc,
+          child: const BluetoothSendScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('lists devices and sends to the one tapped', (tester) async {
+    await pump(tester);
+
+    expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
+    expect(find.text(tPairedDevice.name), findsOneWidget);
+    expect(find.text(tDiscoveredDevice.name), findsOneWidget);
+    verify(() => bluetoothBloc.add(const ScanBluetoothDevices())).called(1);
+
+    await tester.tap(find.text(tPairedDevice.name));
+
+    verify(() => bluetoothBloc.add(const StopBluetoothDiscovery())).called(1);
+    verify(
+      () => sendBloc.add(const SendFilesToDevice(tPairedDevice)),
+    ).called(1);
+  });
+
+  testWidgets('asks for Bluetooth when it is off', (tester) async {
+    when(
+      () => bluetoothBloc.state,
+    ).thenReturn(const BluetoothState(isBluetoothOn: false));
+    await pump(tester);
+
+    expect(find.text('Turn on Bluetooth to send files'), findsOneWidget);
+    expect(find.text(tPairedDevice.name), findsNothing);
+  });
+
+  testWidgets('shows the file being sent; cancel stops it and closes', (
+    tester,
+  ) async {
+    when(() => sendBloc.state).thenReturn(
+      const BluetoothSendState(
+        files: files,
+        status: BluetoothSendStatus.sending,
+        device: tPairedDevice,
+        progress: FileTransferProgress(
+          fileIndex: 1,
+          fileName: 'b.pdf',
+          transferred: 25,
+          size: 100,
+          status: FileTransferStatus.sending,
+        ),
+        sentCount: 1,
+      ),
+    );
+    await pump(tester);
+
+    expect(find.text('Sending to ${tPairedDevice.name}'), findsOneWidget);
+    expect(find.text('File 2 of 2'), findsOneWidget);
+    expect(find.text('b.pdf'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      0.25,
+    );
+
+    await tester.tap(find.byKey(const Key('bluetooth_send_cancel')));
+
+    verify(() => sendBloc.add(const CancelSendingFiles())).called(1);
+    expect(platformCalls, contains('SystemNavigator.pop'));
+  });
+
+  testWidgets('sums up a send where a file failed', (tester) async {
+    when(() => sendBloc.state).thenReturn(
+      const BluetoothSendState(
+        files: files,
+        status: BluetoothSendStatus.finished,
+        device: tPairedDevice,
+        progress: FileTransferProgress(
+          fileIndex: 1,
+          fileName: 'b.pdf',
+          transferred: 0,
+          size: 100,
+          status: FileTransferStatus.failed,
+          failure: FileTransferFailure.declinedOrLost,
+        ),
+        sentCount: 1,
+        error: BluetoothSendError.fileFailed,
+      ),
+    );
+    await pump(tester);
+
+    expect(find.text('Sent 1 of 2 to ${tPairedDevice.name}'), findsOneWidget);
+    expect(find.textContaining("b.pdf wasn't sent: it was"), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('bluetooth_send_done')));
+    expect(platformCalls, contains('SystemNavigator.pop'));
+  });
+
+  testWidgets('says when the Bluetooth service stopped', (tester) async {
+    when(() => sendBloc.state).thenReturn(
+      const BluetoothSendState(
+        files: files,
+        status: BluetoothSendStatus.finished,
+        device: tPairedDevice,
+        progress: FileTransferProgress(
+          fileIndex: 0,
+          fileName: 'a.jpg',
+          transferred: 0,
+          size: 100,
+          status: FileTransferStatus.failed,
+          failure: FileTransferFailure.serviceStopped,
+        ),
+        error: BluetoothSendError.fileFailed,
+      ),
+    );
+    await pump(tester);
+
+    expect(
+      find.text("a.jpg wasn't sent: the Bluetooth service stopped"),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('says when the device cannot be reached', (tester) async {
+    when(() => sendBloc.state).thenReturn(
+      const BluetoothSendState(
+        files: files,
+        status: BluetoothSendStatus.finished,
+        device: tPairedDevice,
+        error: BluetoothSendError.connectFailed,
+      ),
+    );
+    await pump(tester);
+
+    expect(
+      find.text("Couldn't connect to ${tPairedDevice.name}"),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('says when there is nothing to send', (tester) async {
+    when(() => sendBloc.state).thenReturn(const BluetoothSendState(files: []));
+    await pump(tester);
+
+    expect(find.text('There are no files to send'), findsOneWidget);
+  });
+}

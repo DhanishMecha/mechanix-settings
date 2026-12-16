@@ -562,6 +562,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bluetoothRenameFailed => 'Failed to rename this device';
 
   @override
+  String get bluetoothSendTitle => 'Send via Bluetooth';
+
+  @override
+  String bluetoothSendChooseDevice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return 'Choose a device to send $_temp0 to';
+  }
+
+  @override
+  String get bluetoothSendTurnOn => 'Turn on Bluetooth to send files';
+
+  @override
+  String get bluetoothSendNoFiles => 'There are no files to send';
+
+  @override
+  String bluetoothSendingTo(String deviceName) {
+    return 'Sending to $deviceName';
+  }
+
+  @override
+  String bluetoothSendFileOf(int current, int total) {
+    return 'File $current of $total';
+  }
+
+  @override
+  String bluetoothSendSent(int sent, int total, String deviceName) {
+    return 'Sent $sent of $total to $deviceName';
+  }
+
+  @override
+  String bluetoothSendConnectFailed(String deviceName) {
+    return 'Couldn\'t connect to $deviceName';
+  }
+
+  @override
+  String bluetoothSendServiceStopped(String fileName) {
+    return '$fileName wasn\'t sent: the Bluetooth service stopped';
+  }
+
+  @override
+  String bluetoothSendFileFailed(String fileName) {
+    return '$fileName wasn\'t sent: it was declined or the connection was lost';
+  }
+
+  @override
+  String get done => 'Done';
+
+  @override
   String get deviceNameLimit => 'Device name cannot exceed 30 characters';
 
   @override
