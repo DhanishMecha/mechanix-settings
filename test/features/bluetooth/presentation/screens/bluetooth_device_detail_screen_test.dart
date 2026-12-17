@@ -506,6 +506,42 @@ void main() {
       expect(find.text(l10n.battery), findsNothing);
     });
 
+    for (final type in [
+      BluetoothDeviceType.mobile,
+      BluetoothDeviceType.computer,
+    ]) {
+      testWidgets('hides battery row for ${type.name} devices', (
+        WidgetTester tester,
+      ) async {
+        final device = tConnectedDevice.copyWith(
+          type: type,
+          batteryPercentage: 40,
+        );
+        when(() => mockBluetoothBloc.state).thenReturn(
+          BluetoothState(isBluetoothOn: true, pairedDevices: [device]),
+        );
+
+        await tester.pumpWidget(
+          createBluetoothTestWidget(
+            bluetoothBloc: mockBluetoothBloc,
+            child: BluetoothDeviceDetailScreen(
+              macAddress: device.macAddress,
+              title: device.name,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final context = tester.element(
+          find.byType(BluetoothDeviceDetailScreen),
+        );
+        final l10n = AppLocalizations.of(context)!;
+
+        expect(find.text(l10n.battery), findsNothing);
+        expect(find.textContaining('%'), findsNothing);
+      });
+    }
+
     testWidgets('shows MAC address row', (WidgetTester tester) async {
       when(() => mockBluetoothBloc.state).thenReturn(
         const BluetoothState(

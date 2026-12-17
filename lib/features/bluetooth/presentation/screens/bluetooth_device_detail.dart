@@ -101,6 +101,8 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
           );
         }
 
+        final batteryPercentage = device.displayBatteryPercentage;
+
         return Scaffold(
           backgroundColor: theme.colorScheme.surfaceContainerLowest,
           appBar: MechanixAppBar.small(
@@ -230,8 +232,8 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
                     ],
                   ),
 
-                  // Battery level (only when reported by the device)
-                  if (device.isConnected && device.batteryPercentage != null)
+                  // Battery level (only when reported by an accessory)
+                  if (device.isConnected && batteryPercentage != null)
                     MechanixListTile(
                       contentPadding: const EdgeInsets.symmetric(
                         vertical: 18,
@@ -240,7 +242,7 @@ class BluetoothDeviceDetailScreen extends StatelessWidget {
                       labelText: l10n.battery,
                       trailingWidgets: [
                         Text(
-                          l10n.batteryPercentage(device.batteryPercentage!),
+                          l10n.batteryPercentage(batteryPercentage),
                           style: theme.textTheme.titleLarge?.copyWith(
                             color: theme.colorScheme.onSurface,
                           ),

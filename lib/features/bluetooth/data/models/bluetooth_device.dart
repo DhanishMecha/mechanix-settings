@@ -20,6 +20,13 @@ class BluetoothDevice extends Equatable {
     this.batteryPercentage,
   });
 
+  /// A phone or laptop shows its own battery, and reports it to Bluetooth
+  /// in coarse 20% steps, so only accessories show theirs.
+  int? get displayBatteryPercentage => switch (type) {
+    BluetoothDeviceType.mobile || BluetoothDeviceType.computer => null,
+    _ => batteryPercentage,
+  };
+
   BluetoothDevice copyWith({
     String? name,
     BluetoothDeviceType? type,

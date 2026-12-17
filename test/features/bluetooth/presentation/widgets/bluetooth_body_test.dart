@@ -170,6 +170,30 @@ void main() {
       expect(find.byKey(const ValueKey('other_devices')), findsNothing);
     });
 
+    testWidgets('opens About Device when the device name is tapped', (
+      WidgetTester tester,
+    ) async {
+      when(() => mockBluetoothBloc.state).thenReturn(
+        const BluetoothState(
+          isBluetoothOn: true,
+          localDeviceName: 'Comet Device',
+        ),
+      );
+
+      await tester.pumpWidget(
+        createBluetoothTestWidget(
+          bluetoothBloc: mockBluetoothBloc,
+          child: const Scaffold(body: BluetoothBody()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Comet Device'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AboutDeviceScreen), findsOneWidget);
+    });
+
     testWidgets(
       'shows About Device tile when Bluetooth is ON and navigates on tap',
       (WidgetTester tester) async {

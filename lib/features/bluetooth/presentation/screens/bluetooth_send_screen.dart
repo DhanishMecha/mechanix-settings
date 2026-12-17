@@ -7,6 +7,7 @@ import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_send_bloc.d
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/file_transfer.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_device_list_item.dart';
+import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_power_tile.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
@@ -118,24 +119,7 @@ class _DeviceChooser extends StatelessWidget {
                 ),
               ),
             ),
-            MechanixListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                vertical: 18,
-                horizontal: 24,
-              ),
-              label: Text(l10n.bluetooth, style: theme.textTheme.headlineSmall),
-              trailingWidgets: [
-                MechanixSwitch(
-                  key: ValueKey(state.isLoading),
-                  value: state.isBluetoothOn,
-                  onChanged: state.isLoading
-                      ? null
-                      : (value) => context.read<BluetoothBloc>().add(
-                          ToggleBluetoothPower(value),
-                        ),
-                ),
-              ],
-            ),
+            const BluetoothPowerTile(),
             if (state.isKnownOn) ...[
               _SectionHeader(title: l10n.myDevices),
               for (final device in state.pairedDevices)

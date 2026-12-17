@@ -11,6 +11,7 @@ import 'package:mechanix_settings/features/bluetooth/presentation/screens/about_
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_device_detail.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_connected_device_tile.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_device_list_item.dart';
+import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_power_tile.dart';
 
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
@@ -34,40 +35,7 @@ class BluetoothBody extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Bluetooth Toggle
-                BlocSelector<BluetoothBloc, BluetoothState, (bool, bool)>(
-                  selector: (state) => (state.isLoading, state.isBluetoothOn),
-                  builder: (context, selectedValues) {
-                    final (isLoading, isBluetoothOn) = selectedValues;
-
-                    return MechanixListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: 18,
-                        horizontal: 24,
-                      ),
-                      label: Text(
-                        l10n.bluetooth,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      trailingWidgets: [
-                        MechanixSwitch(
-                          // A new switch once loaded, so it starts in the
-                          // loaded position rather than sliding to it.
-                          key: ValueKey(isLoading),
-                          value: isBluetoothOn,
-                          // Until BlueZ answers the power state is unknown,
-                          // so the switch cannot be used yet.
-                          onChanged: isLoading
-                              ? null
-                              : (value) {
-                                  context.read<BluetoothBloc>().add(
-                                    ToggleBluetoothPower(value),
-                                  );
-                                },
-                        ),
-                      ],
-                    );
-                  },
-                ),
+                const BluetoothPowerTile(),
 
                 // About Device
                 BlocSelector<BluetoothBloc, BluetoothState, (String, bool)>(
@@ -80,39 +48,45 @@ class BluetoothBody extends StatelessWidget {
                       return const SizedBox.shrink();
                     }
 
-                    return MechanixListTile(
-                      key: const ValueKey('about_device_tile'),
-                      contentPadding: const EdgeInsets.only(
-                        left: 24,
-                        right: 8,
-                        top: 4,
-                        bottom: 4,
-                      ),
-                      label: Text(
-                        l10n.aboutDevice,
-                        style: theme.textTheme.titleLarge!.copyWith(
-                          color: theme.colorScheme.onSecondaryFixed,
-                        ),
-                      ),
+                    // The tile's own onTap does not cover its trailing widgets, such as
+                    // the device name.
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => _navigateToAboutDevice(context),
-                      trailingWidgets: [
-                        Text(
-                          deviceName,
+                      child: MechanixListTile(
+                        key: const ValueKey('about_device_tile'),
+                        contentPadding: const EdgeInsets.only(
+                          left: 24,
+                          right: 8,
+                          top: 4,
+                          bottom: 4,
+                        ),
+                        label: Text(
+                          l10n.aboutDevice,
                           style: theme.textTheme.titleLarge!.copyWith(
-                            color: theme.colorScheme.onPrimaryFixed,
+                            color: theme.colorScheme.onSecondaryFixed,
                           ),
                         ),
-                        MechanixIconButton.standard(
-                          key: const ValueKey('about_device_button'),
-                          type: IconButtonType.rounded,
-                          icon: ImageIcon(
-                            const AssetImage(SettingIcons.caretRight),
-                            color: theme.colorScheme.onSurface,
-                            size: 20,
+                        onTap: () => _navigateToAboutDevice(context),
+                        trailingWidgets: [
+                          Text(
+                            deviceName,
+                            style: theme.textTheme.titleLarge!.copyWith(
+                              color: theme.colorScheme.onPrimaryFixed,
+                            ),
                           ),
-                          onPressed: () => _navigateToAboutDevice(context),
-                        ),
-                      ],
+                          MechanixIconButton.standard(
+                            key: const ValueKey('about_device_button'),
+                            type: IconButtonType.rounded,
+                            icon: ImageIcon(
+                              const AssetImage(SettingIcons.caretRight),
+                              color: theme.colorScheme.onSurface,
+                              size: 20,
+                            ),
+                            onPressed: () => _navigateToAboutDevice(context),
+                          ),
+                        ],
+                      ),
                     );
                   },
                 ),

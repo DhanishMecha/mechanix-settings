@@ -21,12 +21,7 @@ class BluetoothConnectedDeviceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    // A phone or laptop shows its own battery, and reports it to Bluetooth
-    // in coarse 20% steps, so only accessories show theirs here.
-    final batteryPercentage = switch (device.type) {
-      BluetoothDeviceType.mobile || BluetoothDeviceType.computer => null,
-      _ => device.batteryPercentage,
-    };
+    final batteryPercentage = device.displayBatteryPercentage;
 
     return MechanixListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
