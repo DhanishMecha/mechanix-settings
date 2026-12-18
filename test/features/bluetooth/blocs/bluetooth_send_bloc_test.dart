@@ -154,6 +154,44 @@ void main() {
     ],
   );
 
+  group('from a chosen adapter', () {
+    const adapter = '00:1A:7D:DA:71:13';
+
+    setUp(() {
+      when(
+        () => repository.sendFiles(
+          any(),
+          any(),
+          from: any(named: 'from'),
+          source: any(named: 'source'),
+        ),
+      ).thenAnswer(
+        (_) => Stream.fromIterable([progress(0, FileTransferStatus.failed)]),
+      );
+    });
+
+    blocTest<BluetoothSendBloc, BluetoothSendState>(
+      'sends through it, on retry too',
+      build: build,
+      act: (bloc) async {
+        bloc.add(const SendFilesToDevice(phone, adapterAddress: adapter));
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(const RetrySendingFiles());
+      },
+      wait: Duration.zero,
+      verify: (_) {
+        verify(
+          () => repository.sendFiles(
+            phone.macAddress,
+            files,
+            from: 0,
+            source: adapter,
+          ),
+        ).called(2);
+      },
+    );
+  });
+
   blocTest<BluetoothSendBloc, BluetoothSendState>(
     'retry does nothing when every file was sent',
     build: build,
@@ -307,6 +345,64 @@ void main() {
         verifyNever(
           () => repository.sendFiles(any(), allFiles, from: any(named: 'from')),
         );
+      },
+    );
+  });
+
+  group('retry after a file shared during a send was declined', () {
+    const first = '/home/u/a.jpg';
+    late StreamController<FileTransferProgress> firstSession;
+
+    blocTest<BluetoothSendBloc, BluetoothSendState>(
+      'sends only the declined file again',
+      setUp: () {
+        firstSession = StreamController();
+        when(
+          () => repository.sendFiles(phone.macAddress, [first]),
+        ).thenAnswer((_) => firstSession.stream);
+        when(
+          () => repository.sendFiles(phone.macAddress, [first, added], from: 1),
+        ).thenAnswer(
+          (_) => Stream.value(
+            const FileTransferProgress(
+              fileIndex: 1,
+              fileName: 'c.txt',
+              transferred: 0,
+              size: 10,
+              status: FileTransferStatus.failed,
+            ),
+          ),
+        );
+      },
+      build: () => BluetoothSendBloc(repository, files: const [first]),
+      act: (bloc) async {
+        bloc.add(const SendFilesToDevice(phone));
+        await pumpEventQueue();
+        bloc.add(const AddFilesToSend([added]));
+        await pumpEventQueue();
+        firstSession.add(
+          const FileTransferProgress(
+            fileIndex: 0,
+            fileName: 'a.jpg',
+            transferred: 10,
+            size: 10,
+            status: FileTransferStatus.sent,
+          ),
+        );
+        await firstSession.close();
+        await pumpEventQueue();
+        bloc.add(const RetrySendingFiles());
+        await pumpEventQueue();
+      },
+      verify: (bloc) {
+        final calls = verify(
+          () => repository.sendFiles(phone.macAddress, [
+            first,
+            added,
+          ], from: captureAny(named: 'from')),
+        ).captured;
+        // The session for the added file, then the retry: both from it.
+        expect(calls, [1, 1]);
       },
     );
   });

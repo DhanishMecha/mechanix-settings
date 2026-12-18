@@ -36,11 +36,12 @@ class BluetoothTransferRepositoryImpl implements BluetoothTransferRepository {
     String address,
     List<String> paths, {
     int from = 0,
+    String? source,
   }) {
     final controller = StreamController<FileTransferProgress>();
     controller.onListen = () async {
       try {
-        await _send(address, paths, from, controller.add);
+        await _send(address, paths, from, source, controller.add);
       } catch (e, stack) {
         AppLogger.e('Failed to send files over bluetooth: $e', stack: stack);
         controller.addError(e, stack);
@@ -55,6 +56,7 @@ class BluetoothTransferRepositoryImpl implements BluetoothTransferRepository {
     String address,
     List<String> paths,
     int from,
+    String? source,
     void Function(FileTransferProgress) report,
   ) async {
     _cancelled = false;
@@ -97,7 +99,10 @@ class BluetoothTransferRepositoryImpl implements BluetoothTransferRepository {
         'CreateSession',
         [
           DBusString(address),
-          DBusDict.stringVariant({'Target': const DBusString('opp')}),
+          DBusDict.stringVariant({
+            'Target': const DBusString('opp'),
+            if (source != null) 'Source': DBusString(source),
+          }),
         ],
         replySignature: DBusSignature('o'),
       );

@@ -1,18 +1,23 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mechanix_settings/core/constants/icons.dart';
+import 'package:mechanix_settings/core/widgets/custom_loader.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_send_bloc.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/file_transfer.dart';
+import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_adapter_tile.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_device_list_item.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_power_tile.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
-/// The whole window when Settings is started with `--bluetooth-send`: choose a
-/// device, watch the file go, then close. Closing it stops a send that is still running.
+/// The whole window when Settings is started with `--bluetooth-send`: choose
+/// an adapter if there are two or more, then a device, watch the file go,
+/// then close. Closing it stops a send that is still running.
 class BluetoothSendScreen extends StatefulWidget {
   const BluetoothSendScreen({super.key});
 
@@ -22,6 +27,10 @@ class BluetoothSendScreen extends StatefulWidget {
 
 class _BluetoothSendScreenState extends State<BluetoothSendScreen> {
   late final BluetoothBloc _bluetoothBloc;
+
+  /// Whether to ask for the adapter first: decided once Bluetooth has
+  /// loaded, so an adapter plugged in later does not bring the step back.
+  bool? _askForAdapter;
 
   @override
   void initState() {
@@ -76,7 +85,23 @@ class _BluetoothSendScreenState extends State<BluetoothSendScreen> {
             return _Message(text: l10n.bluetoothSendNoFiles);
           }
           return switch (state.status) {
-            BluetoothSendStatus.choosingDevice => const _DeviceChooser(),
+            BluetoothSendStatus.choosingDevice =>
+              BlocSelector<BluetoothBloc, BluetoothState, (bool, int)>(
+                selector: (state) => (state.isLoading, state.adapters.length),
+                builder: (context, data) {
+                  final (isLoading, adapterCount) = data;
+                  if (isLoading && _askForAdapter == null) {
+                    return const Center(child: CustomLoader());
+                  }
+                  _askForAdapter ??= adapterCount >= 2;
+                  return _askForAdapter!
+                      ? _AdapterChooser(
+                          onChosen: () =>
+                              setState(() => _askForAdapter = false),
+                        )
+                      : const _DeviceChooser();
+                },
+              ),
             BluetoothSendStatus.sending => const _Sending(),
             BluetoothSendStatus.finished => const _Finished(),
           };
@@ -94,6 +119,40 @@ void closeBluetoothSend(BuildContext context) {
     sendBloc.add(const CancelSendingFiles());
   }
   SystemNavigator.pop();
+}
+
+/// The first step when there are two adapters or more: choosing one
+/// switches to it, and moves on to the devices.
+class _AdapterChooser extends StatelessWidget {
+  const _AdapterChooser({required this.onChosen});
+
+  final VoidCallback onChosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return BlocSelector<BluetoothBloc, BluetoothState, List<BluetoothAdapter>>(
+      selector: (state) => state.adapters,
+      builder: (context, adapters) {
+        return ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+              child: Text(
+                AppLocalizations.of(context)!.bluetoothSendChooseAdapter,
+                style: theme.textTheme.titleLarge!.copyWith(
+                  color: theme.colorScheme.onSecondaryFixed,
+                ),
+              ),
+            ),
+            ...bluetoothAdapterOptions(context, adapters, onChosen: onChosen),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _DeviceChooser extends StatelessWidget {
@@ -123,6 +182,7 @@ class _DeviceChooser extends StatelessWidget {
               ),
             ),
             const BluetoothPowerTile(),
+            const BluetoothAdapterTile(),
             if (state.isKnownOn) ...[
               _SectionHeader(title: l10n.myDevices),
               for (final device in state.pairedDevices)
@@ -150,8 +210,15 @@ class _DeviceTile extends StatelessWidget {
       device: device,
       onTap: () {
         // A scan slows a transfer down, and the list is no longer needed.
-        context.read<BluetoothBloc>().add(const StopBluetoothDiscovery());
-        context.read<BluetoothSendBloc>().add(SendFilesToDevice(device));
+        final bluetoothBloc = context.read<BluetoothBloc>();
+        bluetoothBloc.add(const StopBluetoothDiscovery());
+        // The device is one of the adapter in use's: send through it.
+        final adapter = bluetoothBloc.state.adapters.firstWhereOrNull(
+          (adapter) => adapter.isInUse,
+        );
+        context.read<BluetoothSendBloc>().add(
+          SendFilesToDevice(device, adapterAddress: adapter?.address),
+        );
       },
     );
   }

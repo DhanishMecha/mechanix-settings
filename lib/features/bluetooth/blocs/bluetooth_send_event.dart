@@ -10,10 +10,14 @@ abstract class BluetoothSendEvent extends Equatable {
 
 class SendFilesToDevice extends BluetoothSendEvent {
   final BluetoothDevice device;
-  const SendFilesToDevice(this.device);
+
+  /// The local adapter to send through, the one [device] was found on.
+  final String? adapterAddress;
+
+  const SendFilesToDevice(this.device, {this.adapterAddress});
 
   @override
-  List<Object?> get props => [device];
+  List<Object?> get props => [device, adapterAddress];
 }
 
 /// Sends again after a failure, from the file that failed.

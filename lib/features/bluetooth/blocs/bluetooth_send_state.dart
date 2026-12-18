@@ -18,6 +18,9 @@ class BluetoothSendState extends Equatable {
   final BluetoothSendStatus status;
   final BluetoothDevice? device;
 
+  /// The local adapter the files go through; null lets obexd choose.
+  final String? adapterAddress;
+
   /// The file being sent, or the last one that was.
   final FileTransferProgress? progress;
   final int sentCount;
@@ -27,6 +30,7 @@ class BluetoothSendState extends Equatable {
     required this.files,
     this.status = BluetoothSendStatus.choosingDevice,
     this.device,
+    this.adapterAddress,
     this.progress,
     this.sentCount = 0,
     this.error,
@@ -36,6 +40,7 @@ class BluetoothSendState extends Equatable {
     List<String>? files,
     BluetoothSendStatus? status,
     BluetoothDevice? device,
+    String? adapterAddress,
     FileTransferProgress? progress,
     int? sentCount,
     BluetoothSendError? error,
@@ -44,6 +49,7 @@ class BluetoothSendState extends Equatable {
       files: files ?? this.files,
       status: status ?? this.status,
       device: device ?? this.device,
+      adapterAddress: adapterAddress ?? this.adapterAddress,
       progress: progress ?? this.progress,
       sentCount: sentCount ?? this.sentCount,
       error: error ?? this.error,
@@ -55,6 +61,7 @@ class BluetoothSendState extends Equatable {
     files,
     status,
     device,
+    adapterAddress,
     progress,
     sentCount,
     error,

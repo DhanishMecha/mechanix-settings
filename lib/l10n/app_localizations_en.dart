@@ -577,6 +577,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bluetoothSendTitle => 'Send via Bluetooth';
 
   @override
+  String get bluetoothSendChooseAdapter => 'Choose an adapter to send from';
+
+  @override
   String bluetoothSendChooseDevice(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

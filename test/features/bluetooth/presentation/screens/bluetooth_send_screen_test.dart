@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_send_bloc.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/file_transfer.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_send_screen.dart';
 import '../helpers/bluetooth_test_helpers.dart';
@@ -74,6 +77,106 @@ void main() {
     verify(
       () => sendBloc.add(const SendFilesToDevice(tPairedDevice)),
     ).called(1);
+  });
+
+  group('with two adapters', () {
+    const hci0 = BluetoothAdapter(
+      address: '80:A1:97:50:15:68',
+      name: 'comet',
+      isInUse: true,
+    );
+    const hci1 = BluetoothAdapter(address: '00:1A:7D:DA:71:13', name: 'comet');
+    const state = BluetoothState(
+      isBluetoothOn: true,
+      adapters: [hci0, hci1],
+      pairedDevices: [tPairedDevice],
+    );
+
+    setUp(() => when(() => bluetoothBloc.state).thenReturn(state));
+
+    testWidgets('asks for the adapter first, then the device', (tester) async {
+      await pump(tester);
+
+      expect(find.text('Choose an adapter to send from'), findsOneWidget);
+      expect(find.text(tPairedDevice.name), findsNothing);
+
+      await tester.tap(find.text(hci1.address));
+      await tester.pump();
+
+      verify(
+        () => bluetoothBloc.add(SelectBluetoothAdapter(hci1.address)),
+      ).called(1);
+      expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
+      // The adapter can still be changed from the device list.
+      expect(find.text('Adapter'), findsOneWidget);
+    });
+
+    testWidgets('keeps the device list when a second adapter is plugged in', (
+      tester,
+    ) async {
+      whenListen(
+        bluetoothBloc,
+        Stream.fromIterable([state]),
+        initialState: state.copyWith(adapters: [hci0]),
+      );
+      await pump(tester);
+      await tester.pump();
+
+      expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
+      expect(find.text('Choose an adapter to send from'), findsNothing);
+    });
+
+    testWidgets('waits for Bluetooth to load before choosing a step', (
+      tester,
+    ) async {
+      final states = StreamController<BluetoothState>();
+      addTearDown(states.close);
+      whenListen(
+        bluetoothBloc,
+        states.stream,
+        initialState: const BluetoothState(isLoading: true),
+      );
+      await pump(tester);
+
+      expect(find.text('Choose a device to send 2 files to'), findsNothing);
+      expect(find.textContaining('Turn on'), findsNothing);
+
+      states.add(state);
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Choose an adapter to send from'), findsOneWidget);
+    });
+
+    testWidgets('sends from the adapter in use', (tester) async {
+      await pump(tester);
+      await tester.tap(find.text(hci0.address));
+      await tester.pump();
+
+      await tester.tap(find.text(tPairedDevice.name));
+
+      verify(
+        () => sendBloc.add(
+          SendFilesToDevice(tPairedDevice, adapterAddress: hci0.address),
+        ),
+      ).called(1);
+    });
+  });
+
+  testWidgets('skips the adapter step with a single adapter', (tester) async {
+    when(() => bluetoothBloc.state).thenReturn(
+      const BluetoothState(
+        isBluetoothOn: true,
+        adapters: [
+          BluetoothAdapter(address: 'A0', name: 'comet', isInUse: true),
+        ],
+        pairedDevices: [tPairedDevice],
+      ),
+    );
+    await pump(tester);
+
+    expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
+    expect(find.text('Adapter'), findsNothing);
   });
 
   testWidgets('asks for Bluetooth when it is off', (tester) async {

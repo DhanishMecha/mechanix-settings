@@ -352,6 +352,7 @@
     }
   },
   "bluetoothSendTitle": "Send via Bluetooth",
+  "bluetoothSendChooseAdapter": "Choose an adapter to send from",
   "bluetoothSendChooseDevice": "Choose a device to send {count, plural, =1{1 file} other{{count} files}} to",
   "@bluetoothSendChooseDevice": {
     "placeholders": {

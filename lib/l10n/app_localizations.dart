@@ -1120,6 +1120,12 @@ abstract class AppLocalizations {
   /// **'Send via Bluetooth'**
   String get bluetoothSendTitle;
 
+  /// No description provided for @bluetoothSendChooseAdapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an adapter to send from'**
+  String get bluetoothSendChooseAdapter;
+
   /// No description provided for @bluetoothSendChooseDevice.
   ///
   /// In en, this message translates to:

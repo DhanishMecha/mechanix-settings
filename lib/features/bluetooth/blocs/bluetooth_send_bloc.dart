@@ -35,7 +35,11 @@ class BluetoothSendBloc extends Bloc<BluetoothSendEvent, BluetoothSendState> {
     if (state.status != BluetoothSendStatus.choosingDevice) return;
 
     emit(
-      state.copyWith(status: BluetoothSendStatus.sending, device: event.device),
+      state.copyWith(
+        status: BluetoothSendStatus.sending,
+        device: event.device,
+        adapterAddress: event.adapterAddress,
+      ),
     );
     await _send(event.device, emit);
   }
@@ -57,6 +61,7 @@ class BluetoothSendBloc extends Bloc<BluetoothSendEvent, BluetoothSendState> {
         files: state.files,
         status: BluetoothSendStatus.sending,
         device: device,
+        adapterAddress: state.adapterAddress,
         sentCount: state.sentCount,
       ),
     );
@@ -90,7 +95,12 @@ class BluetoothSendBloc extends Bloc<BluetoothSendEvent, BluetoothSendState> {
   ) async {
     final files = state.files;
     await emit.onEach<FileTransferProgress>(
-      _repository.sendFiles(device.macAddress, files, from: state.sentCount),
+      _repository.sendFiles(
+        device.macAddress,
+        files,
+        from: state.sentCount,
+        source: state.adapterAddress,
+      ),
       onData: (progress) => emit(
         state.copyWith(
           progress: progress,

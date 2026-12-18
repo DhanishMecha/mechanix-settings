@@ -17,6 +17,7 @@ class FakeObexd extends DBusClient {
   /// Runs each transfer before SendFile replies instead of after it.
   bool runBeforeReply = false;
   final createdSessions = <String>[];
+  final sessionOptions = <Map<String, DBusValue>>[];
   final removedSessions = <String>[];
   final sentFiles = <String>[];
   final cancelledTransfers = <String>[];
@@ -55,6 +56,7 @@ class _FakeClient extends DBusObject {
         final path = '/org/bluez/obex/client/session${_sessions++}';
         await obexd.registerObject(_FakeSession(obexd, DBusObjectPath(path)));
         obexd.createdSessions.add(call.values[0].asString());
+        obexd.sessionOptions.add(call.values[1].asStringVariantDict());
         return DBusMethodSuccessResponse([DBusObjectPath(path)]);
       case 'RemoveSession':
         obexd.removedSessions.add(call.values[0].asObjectPath().value);
@@ -186,6 +188,21 @@ void main() {
       hasLength(2),
       reason: 'the half-way progress of each file is reported',
     );
+  });
+
+  test('sends from the adapter given as the source', () async {
+    await repository.sendFiles(address, [
+      '/home/u/a.jpg',
+    ], source: '00:1A:7D:DA:71:13').toList();
+    await repository.sendFiles(address, ['/home/u/a.jpg']).toList();
+
+    expect(obexd.sessionOptions, [
+      {
+        'Target': const DBusString('opp'),
+        'Source': const DBusString('00:1A:7D:DA:71:13'),
+      },
+      {'Target': const DBusString('opp')},
+    ]);
   });
 
   test('keeps a result that arrives before SendFile replies', () async {

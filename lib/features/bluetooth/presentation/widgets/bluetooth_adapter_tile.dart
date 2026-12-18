@@ -101,24 +101,12 @@ class BluetoothAdapterSheet extends StatelessWidget {
           message: busyDeviceName == null
               ? null
               : l10n.bluetoothAdapterBusy(busyDeviceName),
-          options: [
-            for (final adapter in adapters)
-              SelectionOption(
-                key: ValueKey(adapter.address),
-                label: adapter.name,
-                supportingText: adapter.address,
-                isSelected: adapter.isInUse,
-                enabled: adapter.isInUse || busyDeviceName == null,
-                onSelect: () {
-                  if (!adapter.isInUse) {
-                    context.read<BluetoothBloc>().add(
-                      SelectBluetoothAdapter(adapter.address),
-                    );
-                  }
-                  Navigator.of(context).pop();
-                },
-              ),
-          ],
+          options: bluetoothAdapterOptions(
+            context,
+            adapters,
+            canSwitch: busyDeviceName == null,
+            onChosen: () => Navigator.of(context).pop(),
+          ),
         );
       },
     );
@@ -136,4 +124,33 @@ class BluetoothAdapterSheet extends StatelessWidget {
     ].firstWhereOrNull((device) => device.macAddress == address);
     return device?.name ?? address;
   }
+}
+
+/// The adapters as [SelectionOption]s: choosing one switches to it, then
+/// calls [onChosen]. Without [canSwitch], only the adapter in use can be
+/// chosen.
+List<Widget> bluetoothAdapterOptions(
+  BuildContext context,
+  List<BluetoothAdapter> adapters, {
+  required VoidCallback onChosen,
+  bool canSwitch = true,
+}) {
+  return [
+    for (final adapter in adapters)
+      SelectionOption(
+        key: ValueKey(adapter.address),
+        label: adapter.name,
+        supportingText: adapter.address,
+        isSelected: adapter.isInUse,
+        enabled: adapter.isInUse || canSwitch,
+        onSelect: () {
+          if (!adapter.isInUse) {
+            context.read<BluetoothBloc>().add(
+              SelectBluetoothAdapter(adapter.address),
+            );
+          }
+          onChosen();
+        },
+      ),
+  ];
 }
