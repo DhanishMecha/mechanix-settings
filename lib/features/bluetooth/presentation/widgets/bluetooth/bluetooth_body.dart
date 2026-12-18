@@ -9,6 +9,7 @@ import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/about_device_screen.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_device_detail.dart';
+import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_adapter_tile.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_connected_device_tile.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_device_list_item.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/widgets/bluetooth_power_tile.dart';
@@ -36,6 +37,9 @@ class BluetoothBody extends StatelessWidget {
               children: [
                 // Bluetooth Toggle
                 const BluetoothPowerTile(),
+
+                // Adapter choice, when there are two or more
+                const BluetoothAdapterTile(),
 
                 // About Device
                 BlocSelector<BluetoothBloc, BluetoothState, (String, bool)>(

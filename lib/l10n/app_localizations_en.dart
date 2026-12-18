@@ -562,6 +562,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bluetoothRenameFailed => 'Failed to rename this device';
 
   @override
+  String get bluetoothAdapter => 'Adapter';
+
+  @override
+  String get bluetoothAdapterSwitchFailed =>
+      'Failed to switch Bluetooth adapter';
+
+  @override
+  String bluetoothAdapterBusy(String deviceName) {
+    return 'Wait for $deviceName to finish connecting';
+  }
+
+  @override
   String get bluetoothSendTitle => 'Send via Bluetooth';
 
   @override

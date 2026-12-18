@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:bloc_concurrency/bloc_concurrency.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_event.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_state.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 
@@ -24,10 +27,15 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   StreamSubscription? _discoverableSub;
   StreamSubscription<List<BluetoothDevice>>? _devicesSub;
   StreamSubscription<String>? _localNameSub;
+  StreamSubscription<List<BluetoothAdapter>>? _adaptersSub;
 
   /// Whether the Bluetooth page is open and wants discovery running: set by
   /// [ScanBluetoothDevices], cleared by [StopBluetoothDiscovery].
   bool _scanWanted = false;
+
+  /// Whether an adapter switch is under way: the device list still shows
+  /// the old adapter's devices, so taps on them are ignored meanwhile.
+  bool _switchingAdapter = false;
 
   BluetoothBloc(this._repository)
     : super(const BluetoothState(isLoading: true)) {
@@ -40,6 +48,11 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     on<DisconnectFromDeviceEvent>(_onDisconnectFromDevice);
     on<ForgetDeviceEvent>(_onForgetDevice);
     on<RenameLocalDeviceEvent>(_onRenameLocalDevice);
+    // One switch at a time, so quick picks end on the last one.
+    on<SelectBluetoothAdapter>(
+      _onSelectBluetoothAdapter,
+      transformer: sequential(),
+    );
 
     // Internal events from repository streams.
     on<BluetoothPowerChanged>(_onPowerChanged);
@@ -47,6 +60,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     on<BluetoothDiscoverableChanged>(_onDiscoverableChanged);
     on<BluetoothDevicesUpdated>(_onDevicesChanged);
     on<BluetoothLocalNameChanged>(_onLocalNameChanged);
+    on<BluetoothAdaptersUpdated>(_onAdaptersUpdated);
     on<StopBluetoothDiscovery>(_onStopBluetoothDiscovery);
   }
 
@@ -70,6 +84,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       await _discoverableSub?.cancel();
       await _devicesSub?.cancel();
       await _localNameSub?.cancel();
+      await _adaptersSub?.cancel();
 
       // Listen for adapter power changes.
       _powerSub = _repository.powerStream.listen((isOn) {
@@ -106,6 +121,13 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
       _localNameSub = _repository.localNameStream.listen((name) {
         if (!isClosed) {
           add(BluetoothLocalNameChanged(name));
+        }
+      });
+
+      // Listen for the adapters to choose from.
+      _adaptersSub = _repository.adaptersStream.listen((adapters) {
+        if (!isClosed) {
+          add(BluetoothAdaptersUpdated(adapters));
         }
       });
 
@@ -238,7 +260,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
   ) async {
     final macAddress = event.device.macAddress;
 
-    if (state.connectingDevices.contains(macAddress)) {
+    if (_switchingAdapter || state.connectingDevices.contains(macAddress)) {
       return;
     }
 
@@ -386,6 +408,59 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     }
   }
 
+  /// The repository then reports the new adapter's state through its
+  /// streams, as for an adapter that is plugged in, and moves a running scan
+  /// to it.
+  ///
+  /// Not while a device pairs or connects: BlueZ would go on with it on the
+  /// adapter left behind, out of the app's sight.
+  Future<void> _onSelectBluetoothAdapter(
+    SelectBluetoothAdapter event,
+    Emitter<BluetoothState> emit,
+  ) async {
+    if (state.connectingDevices.isNotEmpty) {
+      AppLogger.i('Not switching bluetooth adapter while a device connects');
+      return;
+    }
+
+    _clearError(emit);
+    _switchingAdapter = true;
+
+    try {
+      await _repository.useAdapter(event.address);
+    } catch (e, stackTrace) {
+      AppLogger.e('Failed to switch bluetooth adapter: $e', stack: stackTrace);
+
+      emit(
+        state.copyWith(
+          error: const BluetoothFailure(
+            type: BluetoothErrorType.adapterSwitchFailed,
+          ),
+        ),
+      );
+    } finally {
+      _switchingAdapter = false;
+    }
+  }
+
+  /// A device that was connecting belongs to the adapter left behind, so
+  /// its loader goes when another adapter takes over.
+  void _onAdaptersUpdated(
+    BluetoothAdaptersUpdated event,
+    Emitter<BluetoothState> emit,
+  ) {
+    String? inUse(List<BluetoothAdapter> adapters) =>
+        adapters.firstWhereOrNull((adapter) => adapter.isInUse)?.address;
+    final switched = inUse(event.adapters) != inUse(state.adapters);
+
+    emit(
+      state.copyWith(
+        adapters: event.adapters,
+        connectingDevices: switched ? {} : null,
+      ),
+    );
+  }
+
   void _clearError(Emitter<BluetoothState> emit) {
     if (state.error != null) {
       emit(state.copyWith(error: null));
@@ -525,6 +600,7 @@ class BluetoothBloc extends Bloc<BluetoothEvent, BluetoothState> {
     await _discoverableSub?.cancel();
     await _devicesSub?.cancel();
     await _localNameSub?.cancel();
+    await _adaptersSub?.cancel();
 
     await _repository.close();
 

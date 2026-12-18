@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 
 enum BluetoothErrorType {
@@ -13,6 +14,7 @@ enum BluetoothErrorType {
   powerToggleFailed,
   discoverableFailed,
   renameFailed,
+  adapterSwitchFailed,
 }
 
 class BluetoothFailure extends Equatable {
@@ -41,6 +43,7 @@ class BluetoothState extends Equatable {
   final Set<String> connectingDevices;
 
   final String localDeviceName;
+  final List<BluetoothAdapter> adapters;
   final BluetoothFailure? error;
 
   const BluetoothState({
@@ -52,6 +55,7 @@ class BluetoothState extends Equatable {
     this.discoveredDevices = const [],
     this.connectingDevices = const {},
     this.localDeviceName = '',
+    this.adapters = const [],
     this.error,
   });
 
@@ -68,6 +72,7 @@ class BluetoothState extends Equatable {
     List<BluetoothDevice>? discoveredDevices,
     Set<String>? connectingDevices,
     String? localDeviceName,
+    List<BluetoothAdapter>? adapters,
     Object? error = _unset,
   }) {
     return BluetoothState(
@@ -79,6 +84,7 @@ class BluetoothState extends Equatable {
       discoveredDevices: discoveredDevices ?? this.discoveredDevices,
       connectingDevices: connectingDevices ?? this.connectingDevices,
       localDeviceName: localDeviceName ?? this.localDeviceName,
+      adapters: adapters ?? this.adapters,
       error: error == _unset ? this.error : error as BluetoothFailure?,
     );
   }
@@ -93,6 +99,7 @@ class BluetoothState extends Equatable {
     discoveredDevices,
     connectingDevices,
     localDeviceName,
+    adapters,
     error,
   ];
 }

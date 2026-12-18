@@ -4,6 +4,7 @@ import 'package:bluez/bluez.dart';
 import 'package:collection/collection.dart';
 import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/core/utils/app_logger.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
@@ -27,6 +28,9 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   late BlueZClient _client;
   BlueZAdapter? _adapter;
   bool _connected = false;
+
+  /// The adapter the user chose, which keeps its place over added ones.
+  String? _chosenAddress;
 
   /// System bus owned by this repository (null when a client is injected).
   /// Shared by [BlueZClient] and battery tracking so only one D-Bus
@@ -56,6 +60,8 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   final _localNameController = StreamController<String>.broadcast();
   final _devicesController =
       StreamController<List<BluetoothDevice>>.broadcast();
+  final _adaptersController =
+      StreamController<List<BluetoothAdapter>>.broadcast();
 
   StreamSubscription<List<String>>? _adapterPropsSub;
   StreamSubscription<BlueZAdapter>? _adapterAddedSub;
@@ -78,6 +84,10 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
   @override
   Stream<String> get localNameStream => _localNameController.stream;
+
+  @override
+  Stream<List<BluetoothAdapter>> get adaptersStream =>
+      _adaptersController.stream;
 
   @override
   Future<void> init() async {
@@ -132,7 +142,12 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
   }
 
   /// Starts using [adapter]: reports its state and follows its devices.
-  Future<void> _useAdapter(BlueZAdapter adapter) async {
+  /// [scanning] reports a scan this app has just started on it, which BlueZ
+  /// may not have reported yet.
+  Future<void> _useAdapter(
+    BlueZAdapter adapter, {
+    bool scanning = false,
+  }) async {
     _adapter = adapter;
 
     // Device subscriptions belong to the previous adapter's devices.
@@ -141,20 +156,39 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     }
     _devicePropSubs.clear();
 
-    _setupAdapterListeners();
+    _setupAdapterListeners(scanning: scanning);
     _setupClientListeners();
     await _initBatteryTracking();
 
     await _emitDevices();
+    _emitAdapters();
+  }
+
+  void _emitAdapters() {
+    _adaptersController.add([
+      for (final adapter in _client.adapters)
+        BluetoothAdapter(
+          address: adapter.address,
+          name: adapter.alias,
+          isInUse: adapter.address == _adapter?.address,
+        ),
+    ]);
   }
 
   /// BlueZ removes its adapter and adds it back as a new object when
   /// bluetoothd restarts, and an adapter can also appear after start-up.
   /// Follow both, so the app never keeps an adapter BlueZ no longer updates.
-  /// An adapter that is added while the app is open takes over; when the
-  /// adapter in use is removed, the first of those left is used.
+  /// An adapter that is added while the app is open takes over, unless the
+  /// user chose another; when the adapter in use is removed, the first of
+  /// those left is used.
   void _followAdapterChanges() {
     _adapterAddedSub = _client.adapterAdded.listen((adapter) async {
+      final chosen = _chosenAddress;
+      if (_adapter != null && chosen != null && adapter.address != chosen) {
+        _emitAdapters();
+        return;
+      }
+
       try {
         AppLogger.i('Using added bluetooth adapter: ${adapter.address}');
         await _useAdapter(adapter);
@@ -164,7 +198,10 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     });
 
     _adapterRemovedSub = _client.adapterRemoved.listen((adapter) async {
-      if (adapter.address != _adapter?.address) return;
+      if (adapter.address != _adapter?.address) {
+        _emitAdapters();
+        return;
+      }
 
       AppLogger.i('Bluetooth adapter removed: ${adapter.address}');
 
@@ -190,6 +227,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
       _discoverableController.add(false);
       _scanningController.add(false);
       _devicesController.add([]);
+      _emitAdapters();
     });
   }
 
@@ -265,7 +303,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     return value is DBusByte ? value.value.clamp(0, 100) : null;
   }
 
-  void _setupAdapterListeners() {
+  void _setupAdapterListeners({bool scanning = false}) {
     _adapterPropsSub?.cancel();
 
     final adapter = _adapter;
@@ -273,7 +311,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
     _powerController.add(adapter.powered);
     _discoverableController.add(adapter.discoverable);
-    _scanningController.add(adapter.discovering);
+    _scanningController.add(scanning || adapter.discovering);
     _localNameController.add(adapter.alias);
 
     _adapterPropsSub = adapter.propertiesChanged.listen((props) {
@@ -303,6 +341,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
 
       if (props.contains('Alias')) {
         _localNameController.add(adapter.alias);
+        _emitAdapters();
       }
     });
   }
@@ -513,16 +552,31 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         return;
       }
 
-      if (adapter.discovering) {
-        _scanningController.add(true);
-        return;
-      }
-
-      await adapter.startDiscovery();
+      await _startDiscoveryOn(adapter);
 
       _scanningController.add(true);
     } catch (e, stack) {
       AppLogger.e('Failed to start bluetooth discovery: $e', stack: stack);
+    }
+  }
+
+  Future<void> _startDiscoveryOn(BlueZAdapter adapter) async {
+    if (adapter.discovering) return;
+
+    try {
+      await adapter.startDiscovery();
+    } on BlueZInProgressException {
+      // This app's scan already runs; BlueZ has not reported it yet.
+    }
+  }
+
+  Future<void> _stopDiscoveryOn(BlueZAdapter adapter) async {
+    try {
+      await adapter.stopDiscovery();
+    } on BlueZFailedException catch (e) {
+      // BlueZ answers "Failed: No discovery started" when this app has no
+      // scan of its own, e.g. it was already stopped. Nothing to stop.
+      AppLogger.i('Discovery already stopped (${e.message})');
     }
   }
 
@@ -535,13 +589,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
         return;
       }
 
-      try {
-        await adapter.stopDiscovery();
-      } on BlueZFailedException catch (e) {
-        // BlueZ answers "Failed: No discovery started" when this app has no
-        // scan of its own, e.g. it was already stopped. Nothing to stop.
-        AppLogger.i('Discovery already stopped (${e.message})');
-      }
+      await _stopDiscoveryOn(adapter);
 
       _scanningController.add(false);
     } catch (e, stack) {
@@ -734,6 +782,40 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     }
   }
 
+  @override
+  Future<void> useAdapter(String address) async {
+    await _ensureConnected();
+
+    final adapter = _client.adapters.firstWhereOrNull(
+      (adapter) => adapter.address == address,
+    );
+    if (adapter == null) {
+      throw Exception('Bluetooth adapter not found: $address');
+    }
+
+    _chosenAddress = address;
+    final previous = _adapter;
+    if (address == previous?.address) return;
+
+    // The scan moves to the new adapter before the switch is reported, so
+    // it carries on without a gap.
+    var scanning = false;
+    if (previous != null && previous.discovering) {
+      try {
+        await _stopDiscoveryOn(previous);
+        if (adapter.powered) {
+          await _startDiscoveryOn(adapter);
+          scanning = true;
+        }
+      } catch (e, stack) {
+        AppLogger.e('Failed to move bluetooth discovery: $e', stack: stack);
+      }
+    }
+
+    AppLogger.i('Using chosen bluetooth adapter: $address');
+    await _useAdapter(adapter, scanning: scanning);
+  }
+
   BlueZDevice? _findDevice(String address) {
     return _client.devices.firstWhereOrNull(
       (device) => device.address == address && _isOnCurrentAdapter(device),
@@ -764,6 +846,7 @@ class BluetoothRepositoryImpl implements BluetoothRepository {
     await _scanningController.close();
     await _localNameController.close();
     await _devicesController.close();
+    await _adaptersController.close();
 
     if (_connected) {
       await _client.close();

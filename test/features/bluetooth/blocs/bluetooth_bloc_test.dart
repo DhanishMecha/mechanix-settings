@@ -5,6 +5,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
@@ -55,6 +56,9 @@ void main() {
     when(
       () => mockRepository.localNameStream,
     ).thenAnswer((_) => const Stream<String>.empty());
+    when(
+      () => mockRepository.adaptersStream,
+    ).thenAnswer((_) => const Stream<List<BluetoothAdapter>>.empty());
     when(() => mockRepository.close()).thenAnswer((_) async {});
 
     bluetoothBloc = BluetoothBloc(mockRepository);
@@ -603,6 +607,170 @@ void main() {
         verify(() => mockRepository.updateLocalDeviceName('NewName')).called(1);
       },
     );
+  });
+
+  group('Adapter choice', () {
+    const adapters = [
+      BluetoothAdapter(address: 'A0', name: 'comet', isInUse: true),
+      BluetoothAdapter(address: 'A1', name: 'comet'),
+    ];
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'shows the adapters the repository reports',
+      build: () {
+        final reported = StreamController<List<BluetoothAdapter>>.broadcast();
+        when(
+          () => mockRepository.adaptersStream,
+        ).thenAnswer((_) => reported.stream);
+        when(() => mockRepository.init()).thenAnswer((_) async {
+          reported.add(adapters);
+        });
+        when(
+          () => mockRepository.isBluetoothEnabled(),
+        ).thenAnswer((_) async => false);
+        when(
+          () => mockRepository.getLocalDeviceName(),
+        ).thenAnswer((_) async => 'comet');
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const LoadBluetooth()),
+      wait: Duration.zero,
+      expect: () => contains(
+        isA<BluetoothState>().having((s) => s.adapters, 'adapters', adapters),
+      ),
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'drops connecting devices when the adapter in use changes',
+      seed: () =>
+          const BluetoothState(adapters: adapters, connectingDevices: {'X'}),
+      build: () => bluetoothBloc,
+      act: (bloc) => bloc.add(
+        const BluetoothAdaptersUpdated([
+          BluetoothAdapter(address: 'A0', name: 'comet'),
+          BluetoothAdapter(address: 'A1', name: 'comet', isInUse: true),
+        ]),
+      ),
+      expect: () => [
+        isA<BluetoothState>().having(
+          (s) => s.connectingDevices,
+          'connectingDevices',
+          isEmpty,
+        ),
+      ],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'keeps connecting devices when the same adapter stays in use',
+      seed: () =>
+          const BluetoothState(adapters: adapters, connectingDevices: {'X'}),
+      build: () => bluetoothBloc,
+      act: (bloc) => bloc.add(
+        const BluetoothAdaptersUpdated([
+          BluetoothAdapter(address: 'A0', name: 'renamed', isInUse: true),
+          BluetoothAdapter(address: 'A1', name: 'comet'),
+        ]),
+      ),
+      expect: () => [
+        isA<BluetoothState>().having(
+          (s) => s.connectingDevices,
+          'connectingDevices',
+          {'X'},
+        ),
+      ],
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'asks the repository to use the chosen adapter',
+      build: () {
+        when(() => mockRepository.useAdapter(any())).thenAnswer((_) async {});
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const SelectBluetoothAdapter('A1')),
+      expect: () => isEmpty,
+      verify: (_) {
+        verify(() => mockRepository.useAdapter('A1')).called(1);
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'keeps the adapter while a device is connecting',
+      seed: () =>
+          const BluetoothState(adapters: adapters, connectingDevices: {'X'}),
+      build: () => bluetoothBloc,
+      act: (bloc) => bloc.add(const SelectBluetoothAdapter('A1')),
+      expect: () => isEmpty,
+      verify: (_) {
+        verifyNever(() => mockRepository.useAdapter(any()));
+      },
+    );
+
+    blocTest<BluetoothBloc, BluetoothState>(
+      'reports a failure to switch',
+      build: () {
+        when(
+          () => mockRepository.useAdapter(any()),
+        ).thenThrow(Exception('gone'));
+        return bluetoothBloc;
+      },
+      act: (bloc) => bloc.add(const SelectBluetoothAdapter('A1')),
+      expect: () => [
+        const BluetoothState(
+          isLoading: true,
+          error: BluetoothFailure(type: BluetoothErrorType.adapterSwitchFailed),
+        ),
+      ],
+    );
+
+    test('ignores a device tapped while switching', () async {
+      final switched = Completer<void>();
+      when(
+        () => mockRepository.useAdapter(any()),
+      ).thenAnswer((_) => switched.future);
+      when(() => mockRepository.pairDevice(any())).thenAnswer((_) async {});
+      when(
+        () => mockRepository.connectToDevice(any()),
+      ).thenAnswer((_) async {});
+
+      bluetoothBloc.add(const SelectBluetoothAdapter('A1'));
+      await Future<void>.delayed(Duration.zero);
+      bluetoothBloc.add(ConnectToDeviceEvent(testDevice));
+      await Future<void>.delayed(Duration.zero);
+
+      verifyNever(() => mockRepository.pairDevice(any()));
+      expect(bluetoothBloc.state.connectingDevices, isEmpty);
+
+      // Once switched, a tap works again.
+      switched.complete();
+      await Future<void>.delayed(Duration.zero);
+      bluetoothBloc.add(ConnectToDeviceEvent(testDevice));
+      await Future<void>.delayed(Duration.zero);
+
+      verify(() => mockRepository.pairDevice(testDevice.macAddress)).called(1);
+    });
+
+    test('switches one pick at a time, in order', () async {
+      final firstDone = Completer<void>();
+      final calls = <String>[];
+      when(() => mockRepository.useAdapter(any())).thenAnswer((invocation) {
+        final address = invocation.positionalArguments.first as String;
+        calls.add(address);
+        return address == 'A1' ? firstDone.future : Future.value();
+      });
+
+      bluetoothBloc
+        ..add(const SelectBluetoothAdapter('A1'))
+        ..add(const SelectBluetoothAdapter('A0'));
+      await Future<void>.delayed(Duration.zero);
+
+      // The second waits until the first switch is done.
+      expect(calls, ['A1']);
+
+      firstDone.complete();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(calls, ['A1', 'A0']);
+    });
   });
 
   group('Internal changed events', () {

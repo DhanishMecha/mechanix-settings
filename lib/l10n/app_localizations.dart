@@ -1096,6 +1096,24 @@ abstract class AppLocalizations {
   /// **'Failed to rename this device'**
   String get bluetoothRenameFailed;
 
+  /// No description provided for @bluetoothAdapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Adapter'**
+  String get bluetoothAdapter;
+
+  /// No description provided for @bluetoothAdapterSwitchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to switch Bluetooth adapter'**
+  String get bluetoothAdapterSwitchFailed;
+
+  /// No description provided for @bluetoothAdapterBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for {deviceName} to finish connecting'**
+  String bluetoothAdapterBusy(String deviceName);
+
   /// No description provided for @bluetoothSendTitle.
   ///
   /// In en, this message translates to:

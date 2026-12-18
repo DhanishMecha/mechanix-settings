@@ -1,3 +1,4 @@
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 
 abstract class BluetoothRepository {
@@ -10,6 +11,8 @@ abstract class BluetoothRepository {
   Stream<List<BluetoothDevice>> get devicesStream;
 
   Stream<String> get localNameStream;
+
+  Stream<List<BluetoothAdapter>> get adaptersStream;
 
   Future<void> init();
 
@@ -38,6 +41,10 @@ abstract class BluetoothRepository {
   Future<void> updateLocalDeviceName(String name);
 
   Future<void> setDiscoverable(bool discoverable);
+
+  /// Works through the adapter with [address] from now on, until the app
+  /// closes. Wait for one switch to finish before asking for the next.
+  Future<void> useAdapter(String address);
 
   Future<void> close();
 }

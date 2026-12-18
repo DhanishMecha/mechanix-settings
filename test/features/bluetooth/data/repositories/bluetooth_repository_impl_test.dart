@@ -5,6 +5,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:bluez/bluez.dart';
 import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/features/bluetooth/data/repositories/bluetooth_repository_impl.dart';
+import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_device.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_exceptions.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/enums.dart';
@@ -122,6 +123,7 @@ void main() {
         () => adapter.propertiesChanged,
       ).thenAnswer((_) => const Stream.empty());
       when(() => adapter.setPowered(any())).thenAnswer((_) async {});
+      when(() => adapter.startDiscovery()).thenAnswer((_) async {});
       return adapter;
     }
 
@@ -272,6 +274,169 @@ void main() {
         await repository.init();
 
         expect(await repository.getPairedDevices(), isEmpty);
+      });
+
+      group('chosen by the user', () {
+        setUp(() {
+          when(() => mockClient.adapters).thenReturn([mockAdapter, hci1]);
+          when(() => mockAdapter.stopDiscovery()).thenAnswer((_) async {});
+        });
+
+        test('reports the adapters and which is in use', () async {
+          final adapters = <List<BluetoothAdapter>>[];
+          repository.adaptersStream.listen(adapters.add);
+          await repository.init();
+          await Future.delayed(Duration.zero);
+
+          expect(adapters.last, const [
+            BluetoothAdapter(
+              address: '80:A1:97:50:15:68',
+              name: 'test-adapter',
+              isInUse: true,
+            ),
+            BluetoothAdapter(address: '00:1A:7D:DA:71:13', name: 'cometd'),
+          ]);
+
+          await repository.useAdapter('00:1A:7D:DA:71:13');
+          await Future.delayed(Duration.zero);
+
+          expect(adapters.last.map((a) => a.isInUse), [false, true]);
+        });
+
+        test('moves power, visibility, scan, name and devices over', () async {
+          when(() => hci1.powered).thenReturn(false);
+          when(() => hci1.discoverable).thenReturn(true);
+          final hci1Phone = createMockDevice(
+            name: 'hci1 phone',
+            alias: '',
+            address: 'BB:BB:BB:BB:BB:BB',
+            connected: false,
+            paired: true,
+            adapter: hci1,
+          );
+          when(() => mockClient.devices).thenReturn([hci1Phone]);
+          await repository.init();
+          final power = <bool>[];
+          final discoverable = <bool>[];
+          final names = <String>[];
+          final devices = <List<BluetoothDevice>>[];
+          repository.powerStream.listen(power.add);
+          repository.discoverableStream.listen(discoverable.add);
+          repository.localNameStream.listen(names.add);
+          repository.devicesStream.listen(devices.add);
+
+          await repository.useAdapter('00:1A:7D:DA:71:13');
+          await Future.delayed(Duration.zero);
+
+          expect(power, [false]);
+          expect(discoverable, [true]);
+          expect(names, ['cometd']);
+          expect(devices.last.map((d) => d.name), ['hci1 phone']);
+          expect(await repository.getBluezAdapter(), hci1);
+        });
+
+        test('stops the scan of the adapter it leaves', () async {
+          when(() => mockAdapter.discovering).thenReturn(true);
+          await repository.init();
+
+          await repository.useAdapter('00:1A:7D:DA:71:13');
+
+          verify(() => mockAdapter.stopDiscovery()).called(1);
+          verifyNever(() => mockAdapter.setPowered(any()));
+        });
+
+        test('carries the scan over without a gap', () async {
+          when(() => mockAdapter.discovering).thenReturn(true);
+          await repository.init();
+          final scanning = <bool>[];
+          repository.scanningStream.listen(scanning.add);
+
+          await repository.useAdapter('00:1A:7D:DA:71:13');
+          await Future.delayed(Duration.zero);
+
+          verifyInOrder([
+            () => mockAdapter.stopDiscovery(),
+            () => hci1.startDiscovery(),
+          ]);
+          expect(scanning, isNot(contains(false)));
+          expect(scanning, isNotEmpty);
+        });
+
+        test('does not scan on a new adapter that is off', () async {
+          when(() => mockAdapter.discovering).thenReturn(true);
+          when(() => hci1.powered).thenReturn(false);
+          await repository.init();
+          final scanning = <bool>[];
+          repository.scanningStream.listen(scanning.add);
+
+          await repository.useAdapter('00:1A:7D:DA:71:13');
+          await Future.delayed(Duration.zero);
+
+          verifyNever(() => hci1.startDiscovery());
+          expect(scanning, [false]);
+        });
+
+        test('starts no scan when the old adapter had none', () async {
+          await repository.init();
+
+          await repository.useAdapter('00:1A:7D:DA:71:13');
+
+          verifyNever(() => mockAdapter.stopDiscovery());
+          verifyNever(() => hci1.startDiscovery());
+        });
+
+        test('does nothing when choosing the adapter in use', () async {
+          await repository.init();
+          final power = <bool>[];
+          repository.powerStream.listen(power.add);
+
+          await repository.useAdapter('80:A1:97:50:15:68');
+          await Future.delayed(Duration.zero);
+
+          expect(power, isEmpty);
+          verifyNever(() => mockAdapter.stopDiscovery());
+        });
+
+        test('fails for an adapter that is not there', () async {
+          await repository.init();
+
+          expect(
+            () => repository.useAdapter('11:11:11:11:11:11'),
+            throwsException,
+          );
+        });
+
+        test('keeps the choice when another adapter is added', () async {
+          await repository.init();
+          await repository.useAdapter('00:1A:7D:DA:71:13');
+          final hci2 = newAdapter(address: '22:22:22:22:22:22');
+          when(() => mockClient.adapters).thenReturn([mockAdapter, hci1, hci2]);
+          final adapters = <List<BluetoothAdapter>>[];
+          repository.adaptersStream.listen(adapters.add);
+
+          adapterAddedController.add(hci2);
+          await Future.delayed(Duration.zero);
+
+          expect(await repository.getBluezAdapter(), hci1);
+          expect(adapters.last, hasLength(3));
+        });
+
+        test('returns to the choice when it comes back', () async {
+          await repository.init();
+          await repository.useAdapter('00:1A:7D:DA:71:13');
+
+          when(() => mockClient.adapters).thenReturn([mockAdapter]);
+          adapterRemovedController.add(hci1);
+          await Future.delayed(Duration.zero);
+          expect(await repository.getBluezAdapter(), mockAdapter);
+
+          final back = newAdapter(address: '00:1A:7D:DA:71:13');
+          when(() => mockClient.adapters).thenReturn([mockAdapter, back]);
+          adapterAddedController.add(back);
+          await Future.delayed(Duration.zero);
+
+          expect(await repository.getBluezAdapter(), back);
+        });
       });
 
       test('ignores the removal of an adapter not in use', () async {
@@ -438,6 +603,25 @@ void main() {
       await repository.startDiscovery();
       verify(() => mockAdapter.startDiscovery()).called(1);
     });
+
+    test(
+      'startDiscovery takes a scan already in progress as running',
+      () async {
+        await repository.init();
+        when(() => mockAdapter.startDiscovery()).thenThrow(
+          BlueZInProgressException(
+            DBusMethodErrorResponse('org.bluez.Error.InProgress'),
+          ),
+        );
+        final scanning = <bool>[];
+        repository.scanningStream.listen(scanning.add);
+
+        await repository.startDiscovery();
+        await Future.delayed(Duration.zero);
+
+        expect(scanning, [true]);
+      },
+    );
 
     test(
       'startDiscovery does not call adapter startDiscovery if already discovering',

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:mechanix_settings/core/constants/icons.dart';
-import 'package:mechanix_settings/core/widgets/custom_loader.dart';
+import 'package:mechanix_settings/core/widgets/selection_sheet.dart';
 import 'package:mechanix_settings/features/sound/blocs/sound_bloc.dart';
 import 'package:mechanix_settings/features/sound/blocs/sound_event.dart';
 import 'package:mechanix_settings/features/sound/blocs/sound_state.dart';
@@ -89,8 +88,8 @@ class NotificationSoundSheet extends StatelessWidget {
 /// (options, selected option, loading)
 typedef _SheetData = (List<String>, String, bool);
 
-/// Header (back + title) followed by a radio list. Selecting an option applies
-/// it immediately; the sheet stays open until dismissed.
+/// Selecting an option applies it immediately; the sheet stays open until
+/// dismissed.
 class _SoundSelectionSheet extends StatelessWidget {
   final String title;
   final _SheetData Function(SoundState state) selector;
@@ -106,112 +105,27 @@ class _SoundSelectionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    return BlocSelector<SoundBloc, SoundState, _SheetData>(
+      selector: selector,
+      builder: (context, data) {
+        final (options, selected, loading) = data;
 
-    return Padding(
-      // padding: const EdgeInsets.only(left: 20, right: 20, top: 8, bottom: 24),
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MechanixAppBar.small(
-            primary: false,
-            backgroundColor: Colors.transparent,
-            titleSpacing: 0,
-            leadingWidth: 48,
-            toolbarHeight: 64,
-            leading: MechanixIconButton.standard(
-              size: IconButtonSize.small,
-              icon: ImageIcon(
-                const AssetImage(SettingIcons.back),
-                color: theme.colorScheme.onSurface,
+        return SelectionSheet(
+          title: title,
+          loading: loading,
+          options: [
+            for (final option in options)
+              SelectionOption(
+                key: ValueKey(option),
+                label: labelFor?.call(option) ?? option,
+                isSelected: option == selected,
+                onSelect: () {
+                  if (option != selected) onSelect(context, option);
+                },
               ),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            title: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.emphasized.headlineSmall,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Flexible(
-            child: BlocSelector<SoundBloc, SoundState, _SheetData>(
-              selector: selector,
-              builder: (context, data) {
-                final (options, selected, loading) = data;
-
-                if (loading) {
-                  return const SizedBox(
-                    height: 56,
-                    child: Center(child: CustomLoader()),
-                  );
-                }
-
-                return ListView.builder(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  itemCount: options.length,
-                  itemBuilder: (context, index) {
-                    final option = options[index];
-                    return _OptionTile(
-                      key: ValueKey(option),
-                      label: labelFor?.call(option) ?? option,
-                      isSelected: option == selected,
-                      onSelect: () {
-                        if (option != selected) onSelect(context, option);
-                      },
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OptionTile extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final VoidCallback onSelect;
-
-  const _OptionTile({
-    super.key,
-    required this.label,
-    required this.isSelected,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = isSelected
-        ? theme.colorScheme.onSecondaryFixed
-        : theme.colorScheme.onPrimaryFixed;
-
-    return MechanixListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      gap: 4,
-      height: 72,
-      onTap: onSelect,
-      leadingWidgets: [
-        MechanixRadio<bool>(
-          value: true,
-          groupValue: isSelected,
-          onChanged: (_) => onSelect(),
-        ),
-      ],
-      label: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.titleLarge!.copyWith(color: color),
-      ),
+          ],
+        );
+      },
     );
   }
 }
