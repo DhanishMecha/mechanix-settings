@@ -32,6 +32,9 @@ class FlutterEmbedderOptions {
     options_.AddWithoutValue(
         "async-vblank", "v",
         "Don't sync to compositor redraw/vblank (eglSwapInterval 0)", false);
+    options_.AddString("bluetooth-send", "",
+                       "Open the Bluetooth send screen for the file at this path",
+                       "", false);
 
 #if defined(FLUTTER_TARGET_BACKEND_GBM) || \
     defined(FLUTTER_TARGET_BACKEND_EGLSTREAM)
@@ -100,6 +103,7 @@ class FlutterEmbedderOptions {
     }
 
     enable_vsync_ = !options_.Exist("async-vblank");
+    bluetooth_send_path_ = options_.GetValue<std::string>("bluetooth-send");
 
 #if defined(FLUTTER_TARGET_BACKEND_GBM) || \
     defined(FLUTTER_TARGET_BACKEND_EGLSTREAM)
@@ -178,12 +182,17 @@ class FlutterEmbedderOptions {
     return enable_vsync_;
   }
 
+  std::string BluetoothSendPath() const {
+    return bluetooth_send_path_;
+  }
+
  private:
   commandline::CommandOptions options_;
 
   std::string bundle_path_;
   std::string window_title_;
   std::string window_app_id_;
+  std::string bluetooth_send_path_;
   bool use_mouse_cursor_ = true;
   bool use_onscreen_keyboard_ = false;
   bool use_window_decoration_ = false;
