@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetooth
+Name[hi]=ब्लूटूथ
+Comment=Send files to a Bluetooth device
+Icon=bluetooth
+Exec=mechanix_settings -s 1 -a org.mechanix.settings.BluetoothSend --bluetooth-send %F
+TryExec=mechanix_settings
+Terminal=false
+NoDisplay=true
+DBusActivatable=true
+Implements=org.mechanix.FileShare1
+
+[org.mechanix.FileShare1]
+MimeType=*/*;
+AcceptsDirectories=false
+MaxFiles=0

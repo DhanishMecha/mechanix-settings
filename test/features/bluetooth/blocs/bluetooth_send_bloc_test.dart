@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_send_bloc.dart';
@@ -12,6 +14,8 @@ class MockBluetoothTransferRepository extends Mock
 
 void main() {
   const files = ['/home/u/a.jpg', '/home/u/b.pdf'];
+  const added = '/home/u/c.txt';
+  const allFiles = [...files, added];
   const phone = BluetoothDevice(
     name: 'Phone',
     type: BluetoothDeviceType.mobile,
@@ -22,7 +26,7 @@ void main() {
   FileTransferProgress progress(int index, FileTransferStatus status) =>
       FileTransferProgress(
         fileIndex: index,
-        fileName: files[index].split('/').last,
+        fileName: allFiles[index].split('/').last,
         transferred: status == FileTransferStatus.sent ? 10 : 0,
         size: 10,
         status: status,
@@ -176,6 +180,136 @@ void main() {
     expect: () => <BluetoothSendState>[],
     verify: (_) => verifyNever(() => repository.sendFiles(any(), any())),
   );
+
+  group('files shared while the window is open', () {
+    blocTest<BluetoothSendBloc, BluetoothSendState>(
+      'join the list before a device is chosen',
+      build: () => BluetoothSendBloc(
+        repository,
+        files: files,
+        moreFiles: Stream.value([added]),
+      ),
+      expect: () => [const BluetoothSendState(files: allFiles)],
+    );
+
+    late StreamController<FileTransferProgress> firstSession;
+    blocTest<BluetoothSendBloc, BluetoothSendState>(
+      'during a send go in another session, to the same device, after it',
+      setUp: () {
+        firstSession = StreamController();
+        when(
+          () => repository.sendFiles(phone.macAddress, files),
+        ).thenAnswer((_) => firstSession.stream);
+        when(
+          () => repository.sendFiles(phone.macAddress, allFiles, from: 2),
+        ).thenAnswer((_) => Stream.value(progress(2, FileTransferStatus.sent)));
+      },
+      build: build,
+      act: (bloc) async {
+        bloc.add(const SendFilesToDevice(phone));
+        await pumpEventQueue();
+        bloc.add(const AddFilesToSend([added]));
+        await pumpEventQueue();
+        firstSession
+          ..add(progress(0, FileTransferStatus.sent))
+          ..add(progress(1, FileTransferStatus.sent));
+        await firstSession.close();
+      },
+      skip: 4,
+      expect: () => [
+        const BluetoothSendState(
+          files: allFiles,
+          status: BluetoothSendStatus.sending,
+          device: phone,
+        ).copyWith(
+          progress: progress(2, FileTransferStatus.sent),
+          sentCount: 3,
+        ),
+        const BluetoothSendState(
+          files: allFiles,
+          status: BluetoothSendStatus.finished,
+          device: phone,
+        ).copyWith(
+          progress: progress(2, FileTransferStatus.sent),
+          sentCount: 3,
+        ),
+      ],
+    );
+
+    blocTest<BluetoothSendBloc, BluetoothSendState>(
+      'after a send that went through go to the same device',
+      setUp: () {
+        when(
+          () => repository.sendFiles(phone.macAddress, allFiles, from: 2),
+        ).thenAnswer((_) => Stream.value(progress(2, FileTransferStatus.sent)));
+      },
+      build: build,
+      seed: () =>
+          sending.copyWith(status: BluetoothSendStatus.finished, sentCount: 2),
+      act: (bloc) => bloc.add(const AddFilesToSend([added])),
+      expect: () {
+        final sendingAll = sending.copyWith(files: allFiles, sentCount: 2);
+        return [
+          sendingAll.copyWith(status: BluetoothSendStatus.finished),
+          sendingAll,
+          sendingAll.copyWith(
+            progress: progress(2, FileTransferStatus.sent),
+            sentCount: 3,
+          ),
+          sendingAll.copyWith(
+            status: BluetoothSendStatus.finished,
+            progress: progress(2, FileTransferStatus.sent),
+            sentCount: 3,
+          ),
+        ];
+      },
+    );
+
+    blocTest<BluetoothSendBloc, BluetoothSendState>(
+      'after a failed send wait for retry',
+      build: build,
+      seed: () => sending.copyWith(
+        status: BluetoothSendStatus.finished,
+        sentCount: 1,
+        error: BluetoothSendError.fileFailed,
+      ),
+      act: (bloc) => bloc.add(const AddFilesToSend([added])),
+      expect: () => [
+        sending.copyWith(
+          files: allFiles,
+          status: BluetoothSendStatus.finished,
+          sentCount: 1,
+          error: BluetoothSendError.fileFailed,
+        ),
+      ],
+      verify: (_) => verifyNever(() => repository.sendFiles(any(), any())),
+    );
+
+    blocTest<BluetoothSendBloc, BluetoothSendState>(
+      'do not start a session after one a cancel ended early',
+      setUp: () {
+        firstSession = StreamController();
+        when(
+          () => repository.sendFiles(phone.macAddress, files),
+        ).thenAnswer((_) => firstSession.stream);
+      },
+      build: build,
+      act: (bloc) async {
+        bloc.add(const SendFilesToDevice(phone));
+        await pumpEventQueue();
+        bloc.add(const AddFilesToSend([added]));
+        await pumpEventQueue();
+        firstSession.add(progress(0, FileTransferStatus.sent));
+        await firstSession.close();
+      },
+      verify: (bloc) {
+        expect(bloc.state.status, BluetoothSendStatus.finished);
+        verifyNever(
+          () => repository.sendFiles(any(), allFiles, from: any(named: 'from')),
+        );
+      },
+    );
+  });
 
   blocTest<BluetoothSendBloc, BluetoothSendState>(
     'cancel asks the repository to stop',

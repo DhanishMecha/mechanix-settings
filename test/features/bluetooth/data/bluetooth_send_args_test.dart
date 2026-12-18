@@ -22,6 +22,10 @@ void main() {
     expect(bluetoothSendFiles([photo]), isNull);
   });
 
+  test('is empty with the option but no files', () {
+    expect(bluetoothSendFiles(['--bluetooth-send']), isEmpty);
+  });
+
   test('takes one or many files, whatever is in their names', () {
     expect(bluetoothSendFiles(['--bluetooth-send', photo]), [photo]);
     expect(bluetoothSendFiles(['--bluetooth-send', notes, photo]), [
@@ -50,6 +54,6 @@ void main() {
       ]),
       [photo],
     );
-    expect(bluetoothSendFiles(['--bluetooth-send']), isEmpty);
+    expect(bluetoothSendFiles(['--bluetooth-send', dir.path]), isEmpty);
   });
 }

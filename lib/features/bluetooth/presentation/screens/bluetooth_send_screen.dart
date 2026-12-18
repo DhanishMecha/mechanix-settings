@@ -67,7 +67,10 @@ class _BluetoothSendScreenState extends State<BluetoothSendScreen> {
         backgroundColor: Colors.transparent,
       ),
       body: BlocBuilder<BluetoothSendBloc, BluetoothSendState>(
-        buildWhen: (previous, current) => previous.status != current.status,
+        // Also when files first come, to a window opened without any.
+        buildWhen: (previous, current) =>
+            previous.status != current.status ||
+            previous.files.isEmpty != current.files.isEmpty,
         builder: (context, state) {
           if (state.files.isEmpty) {
             return _Message(text: l10n.bluetoothSendNoFiles);

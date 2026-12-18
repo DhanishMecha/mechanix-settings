@@ -21,6 +21,15 @@ class RetrySendingFiles extends BluetoothSendEvent {
   const RetrySendingFiles();
 }
 
+/// More files another app shared while the window is open.
+class AddFilesToSend extends BluetoothSendEvent {
+  final List<String> files;
+  const AddFilesToSend(this.files);
+
+  @override
+  List<Object?> get props => [files];
+}
+
 class CancelSendingFiles extends BluetoothSendEvent {
   const CancelSendingFiles();
 }

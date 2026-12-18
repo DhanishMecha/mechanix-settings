@@ -222,4 +222,19 @@ void main() {
 
     expect(find.text('There are no files to send'), findsOneWidget);
   });
+
+  testWidgets('shows the devices once files come to an empty window', (
+    tester,
+  ) async {
+    whenListen(
+      sendBloc,
+      Stream.fromIterable([const BluetoothSendState(files: files)]),
+      initialState: const BluetoothSendState(files: []),
+    );
+    await pump(tester);
+    await tester.pump();
+
+    expect(find.text('There are no files to send'), findsNothing);
+    expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
+  });
 }

@@ -33,6 +33,7 @@ class BluetoothSendState extends Equatable {
   });
 
   BluetoothSendState copyWith({
+    List<String>? files,
     BluetoothSendStatus? status,
     BluetoothDevice? device,
     FileTransferProgress? progress,
@@ -40,7 +41,7 @@ class BluetoothSendState extends Equatable {
     BluetoothSendError? error,
   }) {
     return BluetoothSendState(
-      files: files,
+      files: files ?? this.files,
       status: status ?? this.status,
       device: device ?? this.device,
       progress: progress ?? this.progress,

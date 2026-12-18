@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.mechanix.settings.BluetoothSend
+Exec=/usr/bin/mechanix_settings -s 1 -a org.mechanix.settings.BluetoothSend --bluetooth-send-service
