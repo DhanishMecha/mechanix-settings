@@ -352,15 +352,6 @@
     }
   },
   "bluetoothSendTitle": "Send via Bluetooth",
-  "bluetoothSendChooseAdapter": "Choose an adapter to send from",
-  "bluetoothSendChooseDevice": "Choose a device to send {count, plural, =1{1 file} other{{count} files}} to",
-  "@bluetoothSendChooseDevice": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "bluetoothSendTurnOn": "Turn on Bluetooth to send files",
   "bluetoothSendNoFiles": "There are no files to send",
   "bluetoothSendingTo": "Sending to {deviceName}",
@@ -396,7 +387,7 @@
       }
     }
   },
-  "bluetoothSendConnectFailed": "Couldn't connect to {deviceName}",
+  "bluetoothSendConnectFailed": "Couldn't connect to {deviceName}. Make sure its Bluetooth is on, or turn it off and on, then retry",
   "@bluetoothSendConnectFailed": {
     "placeholders": {
       "deviceName": {

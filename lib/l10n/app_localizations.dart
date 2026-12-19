@@ -1120,18 +1120,6 @@ abstract class AppLocalizations {
   /// **'Send via Bluetooth'**
   String get bluetoothSendTitle;
 
-  /// No description provided for @bluetoothSendChooseAdapter.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose an adapter to send from'**
-  String get bluetoothSendChooseAdapter;
-
-  /// No description provided for @bluetoothSendChooseDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a device to send {count, plural, =1{1 file} other{{count} files}} to'**
-  String bluetoothSendChooseDevice(int count);
-
   /// No description provided for @bluetoothSendTurnOn.
   ///
   /// In en, this message translates to:
@@ -1165,7 +1153,7 @@ abstract class AppLocalizations {
   /// No description provided for @bluetoothSendConnectFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t connect to {deviceName}'**
+  /// **'Couldn\'t connect to {deviceName}. Make sure its Bluetooth is on, or turn it off and on, then retry'**
   String bluetoothSendConnectFailed(String deviceName);
 
   /// No description provided for @bluetoothSendServiceStopped.

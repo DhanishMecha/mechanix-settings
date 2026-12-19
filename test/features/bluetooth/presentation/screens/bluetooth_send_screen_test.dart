@@ -1,15 +1,15 @@
-import 'dart:async';
-
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:widgets/widgets.dart';
 
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/blocs/bluetooth_send_bloc.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapter.dart';
+import 'package:mechanix_settings/core/widgets/custom_loader.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/file_transfer.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_send_screen.dart';
 import '../helpers/bluetooth_test_helpers.dart';
@@ -66,7 +66,7 @@ void main() {
   testWidgets('lists devices and sends to the one tapped', (tester) async {
     await pump(tester);
 
-    expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
+    expect(find.text('My Devices'), findsOneWidget);
     expect(find.text(tPairedDevice.name), findsOneWidget);
     expect(find.text(tDiscoveredDevice.name), findsOneWidget);
     verify(() => bluetoothBloc.add(const ScanBluetoothDevices())).called(1);
@@ -94,64 +94,27 @@ void main() {
 
     setUp(() => when(() => bluetoothBloc.state).thenReturn(state));
 
-    testWidgets('asks for the adapter first, then the device', (tester) async {
+    testWidgets('opens on the devices, with the Adapter row to switch', (
+      tester,
+    ) async {
       await pump(tester);
 
-      expect(find.text('Choose an adapter to send from'), findsOneWidget);
-      expect(find.text(tPairedDevice.name), findsNothing);
+      expect(find.text('My Devices'), findsOneWidget);
+      expect(find.text(tPairedDevice.name), findsOneWidget);
+      expect(find.text('Choose an adapter to send from'), findsNothing);
 
+      await tester.tap(find.text('Adapter'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(hci1.address));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       verify(
         () => bluetoothBloc.add(SelectBluetoothAdapter(hci1.address)),
       ).called(1);
-      expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
-      // The adapter can still be changed from the device list.
-      expect(find.text('Adapter'), findsOneWidget);
-    });
-
-    testWidgets('keeps the device list when a second adapter is plugged in', (
-      tester,
-    ) async {
-      whenListen(
-        bluetoothBloc,
-        Stream.fromIterable([state]),
-        initialState: state.copyWith(adapters: [hci0]),
-      );
-      await pump(tester);
-      await tester.pump();
-
-      expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
-      expect(find.text('Choose an adapter to send from'), findsNothing);
-    });
-
-    testWidgets('waits for Bluetooth to load before choosing a step', (
-      tester,
-    ) async {
-      final states = StreamController<BluetoothState>();
-      addTearDown(states.close);
-      whenListen(
-        bluetoothBloc,
-        states.stream,
-        initialState: const BluetoothState(isLoading: true),
-      );
-      await pump(tester);
-
-      expect(find.text('Choose a device to send 2 files to'), findsNothing);
-      expect(find.textContaining('Turn on'), findsNothing);
-
-      states.add(state);
-      await tester.pump();
-      await tester.pump();
-
-      expect(find.text('Choose an adapter to send from'), findsOneWidget);
     });
 
     testWidgets('sends from the adapter in use', (tester) async {
       await pump(tester);
-      await tester.tap(find.text(hci0.address));
-      await tester.pump();
 
       await tester.tap(find.text(tPairedDevice.name));
 
@@ -163,7 +126,17 @@ void main() {
     });
   });
 
-  testWidgets('skips the adapter step with a single adapter', (tester) async {
+  testWidgets('shows a loader while Bluetooth loads', (tester) async {
+    when(
+      () => bluetoothBloc.state,
+    ).thenReturn(const BluetoothState(isLoading: true));
+    await pump(tester);
+
+    expect(find.byType(CustomLoader), findsOneWidget);
+    expect(find.textContaining('Turn on'), findsNothing);
+  });
+
+  testWidgets('has no Adapter row with a single adapter', (tester) async {
     when(() => bluetoothBloc.state).thenReturn(
       const BluetoothState(
         isBluetoothOn: true,
@@ -175,8 +148,46 @@ void main() {
     );
     await pump(tester);
 
-    expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
+    expect(find.text('My Devices'), findsOneWidget);
     expect(find.text('Adapter'), findsNothing);
+  });
+
+  testWidgets('sends to a connected device, with no settings buttons', (
+    tester,
+  ) async {
+    when(() => bluetoothBloc.state).thenReturn(
+      const BluetoothState(
+        isBluetoothOn: true,
+        pairedDevices: [tConnectedDevice, tPairedDevice],
+      ),
+    );
+    await pump(tester);
+
+    expect(find.byType(MechanixIconButton), findsNWidgets(2));
+
+    await tester.tap(find.text(tConnectedDevice.name));
+
+    verify(
+      () => sendBloc.add(const SendFilesToDevice(tConnectedDevice)),
+    ).called(1);
+  });
+
+  testWidgets('keeps the sections apart with no paired devices', (
+    tester,
+  ) async {
+    when(() => bluetoothBloc.state).thenReturn(
+      const BluetoothState(
+        isBluetoothOn: true,
+        discoveredDevices: [tDiscoveredDevice],
+      ),
+    );
+    await pump(tester);
+
+    final myDevices = tester.getRect(find.text('My Devices'));
+    final otherDevices = tester.getRect(find.text('Other Devices'));
+    // As on the Bluetooth page: 20 px between the two sections.
+    expect(otherDevices.top - myDevices.bottom, greaterThanOrEqualTo(40));
+    expect(find.textContaining('Choose a device'), findsNothing);
   });
 
   testWidgets('asks for Bluetooth when it is off', (tester) async {
@@ -313,7 +324,10 @@ void main() {
     await pump(tester);
 
     expect(
-      find.text("Couldn't connect to ${tPairedDevice.name}"),
+      find.text(
+        "Couldn't connect to ${tPairedDevice.name}. "
+        'Make sure its Bluetooth is on, or turn it off and on, then retry',
+      ),
       findsOneWidget,
     );
     expect(find.byKey(const Key('bluetooth_send_retry')), findsOneWidget);
@@ -338,6 +352,6 @@ void main() {
     await tester.pump();
 
     expect(find.text('There are no files to send'), findsNothing);
-    expect(find.text('Choose a device to send 2 files to'), findsOneWidget);
+    expect(find.text('My Devices'), findsOneWidget);
   });
 }

@@ -577,20 +577,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bluetoothSendTitle => 'Send via Bluetooth';
 
   @override
-  String get bluetoothSendChooseAdapter => 'Choose an adapter to send from';
-
-  @override
-  String bluetoothSendChooseDevice(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count files',
-      one: '1 file',
-    );
-    return 'Choose a device to send $_temp0 to';
-  }
-
-  @override
   String get bluetoothSendTurnOn => 'Turn on Bluetooth to send files';
 
   @override
@@ -613,7 +599,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String bluetoothSendConnectFailed(String deviceName) {
-    return 'Couldn\'t connect to $deviceName';
+    return 'Couldn\'t connect to $deviceName. Make sure its Bluetooth is on, or turn it off and on, then retry';
   }
 
   @override

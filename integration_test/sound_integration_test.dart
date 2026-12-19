@@ -293,12 +293,8 @@ void main() {
           RepositoryProvider<BatteryRepository>.value(
             value: mockBatteryRepository,
           ),
-          RepositoryProvider<AboutRepository>.value(
-            value: mockAboutRepository,
-          ),
-          RepositoryProvider<SoundRepository>.value(
-            value: fakeSoundRepository,
-          ),
+          RepositoryProvider<AboutRepository>.value(value: mockAboutRepository),
+          RepositoryProvider<SoundRepository>.value(value: fakeSoundRepository),
         ],
         child: MultiBlocProvider(
           providers: [
@@ -318,15 +314,17 @@ void main() {
                     ..add(const InitializeDateTimeEvent()),
             ),
             BlocProvider<BatteryBloc>(
-              create: (context) => BatteryBloc(
-                batteryRepository: context.read<BatteryRepository>(),
-              )
-                ..add(const BatteryInit())
-                ..add(const BatteryInfoRequested()),
+              create: (context) =>
+                  BatteryBloc(
+                      batteryRepository: context.read<BatteryRepository>(),
+                    )
+                    ..add(const BatteryInit())
+                    ..add(const BatteryInfoRequested()),
             ),
             BlocProvider<AboutBloc>(
-              create: (context) => AboutBloc(context.read<AboutRepository>())
-                ..add(const LoadAboutDetails()),
+              create: (context) =>
+                  AboutBloc(context.read<AboutRepository>())
+                    ..add(const LoadAboutDetails()),
             ),
             BlocProvider<SoundBloc>(
               create: (context) =>
