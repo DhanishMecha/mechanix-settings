@@ -603,16 +603,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String bluetoothSendSecondsLeft(int seconds) {
-    return 'about $seconds s left';
-  }
-
-  @override
-  String bluetoothSendMinutesLeft(int minutes) {
-    return 'about $minutes min left';
-  }
-
-  @override
   String bluetoothSendSent(int sent, int total, String deviceName) {
     return 'Sent $sent of $total to $deviceName';
   }

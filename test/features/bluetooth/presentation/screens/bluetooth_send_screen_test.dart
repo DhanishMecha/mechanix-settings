@@ -412,19 +412,11 @@ void main() {
       expect(details(512, 2048, 0, 0), '512 B of 2 KB');
     });
 
-    test('adds the speed and the seconds left', () {
-      // 100 KB/s, 1.5 MB left.
+    test('adds the speed once some bytes were timed', () {
+      // 200 KB in 2 s.
       expect(
         details(512 * 1024, 2 * 1024 * 1024, 200 * 1024, 2),
-        '512 KB of 2.0 MB · 100 KB/s · about 16 s left',
-      );
-    });
-
-    test('gives minutes once a minute or more is left', () {
-      // 10 KB/s, 990 KB left: 99 s, so 2 min.
-      expect(
-        details(10 * 1024, 1000 * 1024, 10 * 1024, 1),
-        '10 KB of 1000 KB · 10 KB/s · about 2 min left',
+        '512 KB of 2.0 MB · 100 KB/s',
       );
     });
   });

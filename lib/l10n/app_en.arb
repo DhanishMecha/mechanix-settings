@@ -392,22 +392,6 @@
       }
     }
   },
-  "bluetoothSendSecondsLeft": "about {seconds} s left",
-  "@bluetoothSendSecondsLeft": {
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
-  "bluetoothSendMinutesLeft": "about {minutes} min left",
-  "@bluetoothSendMinutesLeft": {
-    "placeholders": {
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
   "bluetoothSendSent": "Sent {sent} of {total} to {deviceName}",
   "@bluetoothSendSent": {
     "placeholders": {

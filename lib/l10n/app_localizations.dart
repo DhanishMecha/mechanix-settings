@@ -1156,18 +1156,6 @@ abstract class AppLocalizations {
   /// **'{amount}/s'**
   String bluetoothSendSpeed(String amount);
 
-  /// No description provided for @bluetoothSendSecondsLeft.
-  ///
-  /// In en, this message translates to:
-  /// **'about {seconds} s left'**
-  String bluetoothSendSecondsLeft(int seconds);
-
-  /// No description provided for @bluetoothSendMinutesLeft.
-  ///
-  /// In en, this message translates to:
-  /// **'about {minutes} min left'**
-  String bluetoothSendMinutesLeft(int minutes);
-
   /// No description provided for @bluetoothSendSent.
   ///
   /// In en, this message translates to:

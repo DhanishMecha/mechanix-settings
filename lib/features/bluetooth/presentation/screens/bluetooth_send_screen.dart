@@ -250,7 +250,7 @@ class _TransferProgress extends StatelessWidget {
   }
 }
 
-/// Bytes sent, speed and time left of the file being sent.
+/// Bytes sent and speed of the file being sent.
 class _TransferDetails extends StatefulWidget {
   const _TransferDetails(this.progress);
 
@@ -310,8 +310,8 @@ class _TransferDetailsState extends State<_TransferDetails> {
   }
 }
 
-/// "1.2 MB of 4.5 MB · 85 KB/s · about 40 s left": the speed is [timedBytes]
-/// over [elapsed], left out until some bytes were timed.
+/// "1.2 MB of 4.5 MB · 85 KB/s": the speed is [timedBytes] over [elapsed],
+/// left out until some bytes were timed.
 @visibleForTesting
 String transferDetails(
   AppLocalizations l10n, {
@@ -320,21 +320,14 @@ String transferDetails(
   required int timedBytes,
   required Duration elapsed,
 }) {
-  final parts = [
-    l10n.bluetoothSendBytesOf(_formatBytes(transferred), _formatBytes(size)),
-  ];
-  if (timedBytes > 0 && elapsed > Duration.zero) {
-    final bytesPerSecond = timedBytes * 1000 / elapsed.inMilliseconds;
-    final secondsLeft = ((size - transferred) / bytesPerSecond).ceil();
-    parts
-      ..add(l10n.bluetoothSendSpeed(_formatBytes(bytesPerSecond.round())))
-      ..add(
-        secondsLeft < 60
-            ? l10n.bluetoothSendSecondsLeft(secondsLeft)
-            : l10n.bluetoothSendMinutesLeft((secondsLeft / 60).ceil()),
-      );
-  }
-  return parts.join(' · ');
+  final bytes = l10n.bluetoothSendBytesOf(
+    _formatBytes(transferred),
+    _formatBytes(size),
+  );
+  if (timedBytes == 0 || elapsed == Duration.zero) return bytes;
+
+  final bytesPerSecond = timedBytes * 1000 ~/ elapsed.inMilliseconds;
+  return '$bytes · ${l10n.bluetoothSendSpeed(_formatBytes(bytesPerSecond))}';
 }
 
 /// Bytes in B, KB, MB or GB: whole numbers up to KB, one decimal above.
