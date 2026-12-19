@@ -1144,6 +1144,30 @@ abstract class AppLocalizations {
   /// **'File {current} of {total}'**
   String bluetoothSendFileOf(int current, int total);
 
+  /// No description provided for @bluetoothSendBytesOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{sent} of {total}'**
+  String bluetoothSendBytesOf(String sent, String total);
+
+  /// No description provided for @bluetoothSendSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount}/s'**
+  String bluetoothSendSpeed(String amount);
+
+  /// No description provided for @bluetoothSendSecondsLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'about {seconds} s left'**
+  String bluetoothSendSecondsLeft(int seconds);
+
+  /// No description provided for @bluetoothSendMinutesLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'about {minutes} min left'**
+  String bluetoothSendMinutesLeft(int minutes);
+
   /// No description provided for @bluetoothSendSent.
   ///
   /// In en, this message translates to:

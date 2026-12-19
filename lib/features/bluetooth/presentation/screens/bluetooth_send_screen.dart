@@ -169,58 +169,184 @@ class _Sending extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    // Changes only when the next file starts: the progress of a file is left
+    // to _TransferProgress, so the rest is not rebuilt for each update.
+    final (:deviceName, :index, :total, :fileName) = context.select((
+      BluetoothSendBloc bloc,
+    ) {
+      final state = bloc.state;
+      final index = state.progress?.fileIndex ?? state.sentCount;
+      return (
+        deviceName: state.device?.name ?? '',
+        index: index,
+        total: state.files.length,
+        fileName: state.files[index].split('/').last,
+      );
+    });
 
-    return BlocBuilder<BluetoothSendBloc, BluetoothSendState>(
-      builder: (context, state) {
-        final progress = state.progress;
-        final index = progress?.fileIndex ?? state.sentCount;
-        // Until the first file starts, obexd is still connecting.
-        final fraction = progress != null && progress.size > 0
-            ? progress.transferred / progress.size
-            : null;
-
-        return Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.bluetoothSendingTo(state.device?.name ?? ''),
-                style: theme.textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                l10n.bluetoothSendFileOf(index + 1, state.files.length),
-                style: theme.textTheme.bodyLarge!.copyWith(
-                  color: theme.colorScheme.onSecondaryFixed,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                state.files[index].split('/').last,
-                style: theme.textTheme.titleLarge,
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
-              ),
-              const SizedBox(height: 16),
-              LinearProgressIndicator(
-                value: fraction,
-                color: theme.colorScheme.primary,
-                backgroundColor: theme.colorScheme.secondaryContainer,
-              ),
-              const Spacer(),
-              _ActionButton(
-                key: const Key('bluetooth_send_cancel'),
-                icon: SettingIcons.cancel,
-                label: l10n.cancel,
-                onPressed: () => closeBluetoothSend(context),
-              ),
-            ],
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.bluetoothSendingTo(deviceName),
+            style: theme.textTheme.headlineSmall,
           ),
-        );
-      },
+          const SizedBox(height: 16),
+          Text(
+            l10n.bluetoothSendFileOf(index + 1, total),
+            style: theme.textTheme.bodyLarge!.copyWith(
+              color: theme.colorScheme.onSecondaryFixed,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            fileName,
+            style: theme.textTheme.titleLarge,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+          ),
+          const SizedBox(height: 16),
+          const _TransferProgress(),
+          const Spacer(),
+          _ActionButton(
+            key: const Key('bluetooth_send_cancel'),
+            icon: SettingIcons.cancel,
+            label: l10n.cancel,
+            onPressed: () => closeBluetoothSend(context),
+          ),
+        ],
+      ),
     );
   }
+}
+
+/// The progress bar and details of the file being sent: the only part of
+/// [_Sending] rebuilt for each progress update.
+class _TransferProgress extends StatelessWidget {
+  const _TransferProgress();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress = context.select(
+      (BluetoothSendBloc bloc) => bloc.state.progress,
+    );
+    // Until the first file starts, obexd is still connecting.
+    final started = progress != null && progress.size > 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LinearProgressIndicator(
+          value: started ? progress.transferred / progress.size : null,
+          color: theme.colorScheme.primary,
+          backgroundColor: theme.colorScheme.secondaryContainer,
+        ),
+        if (started) ...[const SizedBox(height: 8), _TransferDetails(progress)],
+      ],
+    );
+  }
+}
+
+/// Bytes sent, speed and time left of the file being sent.
+class _TransferDetails extends StatefulWidget {
+  const _TransferDetails(this.progress);
+
+  final FileTransferProgress progress;
+
+  @override
+  State<_TransferDetails> createState() => _TransferDetailsState();
+}
+
+class _TransferDetailsState extends State<_TransferDetails> {
+  /// Timed from the first bytes of the file, so the time the receiver takes
+  /// to accept it does not count.
+  final _stopwatch = Stopwatch();
+  int? _startBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTiming();
+  }
+
+  @override
+  void didUpdateWidget(_TransferDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.progress.fileIndex != oldWidget.progress.fileIndex) {
+      _startBytes = null;
+      _stopwatch.reset();
+    }
+    _startTiming();
+  }
+
+  void _startTiming() {
+    if (_startBytes == null && widget.progress.transferred > 0) {
+      _startBytes = widget.progress.transferred;
+      _stopwatch.start();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress = widget.progress;
+    final start = _startBytes;
+
+    return Text(
+      transferDetails(
+        AppLocalizations.of(context)!,
+        transferred: progress.transferred,
+        size: progress.size,
+        timedBytes: start == null ? 0 : progress.transferred - start,
+        elapsed: _stopwatch.elapsed,
+      ),
+      style: theme.textTheme.bodyLarge!.copyWith(
+        color: theme.colorScheme.onSecondaryFixed,
+      ),
+    );
+  }
+}
+
+/// "1.2 MB of 4.5 MB · 85 KB/s · about 40 s left": the speed is [timedBytes]
+/// over [elapsed], left out until some bytes were timed.
+@visibleForTesting
+String transferDetails(
+  AppLocalizations l10n, {
+  required int transferred,
+  required int size,
+  required int timedBytes,
+  required Duration elapsed,
+}) {
+  final parts = [
+    l10n.bluetoothSendBytesOf(_formatBytes(transferred), _formatBytes(size)),
+  ];
+  if (timedBytes > 0 && elapsed > Duration.zero) {
+    final bytesPerSecond = timedBytes * 1000 / elapsed.inMilliseconds;
+    final secondsLeft = ((size - transferred) / bytesPerSecond).ceil();
+    parts
+      ..add(l10n.bluetoothSendSpeed(_formatBytes(bytesPerSecond.round())))
+      ..add(
+        secondsLeft < 60
+            ? l10n.bluetoothSendSecondsLeft(secondsLeft)
+            : l10n.bluetoothSendMinutesLeft((secondsLeft / 60).ceil()),
+      );
+  }
+  return parts.join(' · ');
+}
+
+/// Bytes in B, KB, MB or GB: whole numbers up to KB, one decimal above.
+String _formatBytes(int bytes) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  var value = bytes.toDouble();
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return '${value.toStringAsFixed(unit < 2 ? 0 : 1)} ${units[unit]}';
 }
 
 class _Finished extends StatelessWidget {

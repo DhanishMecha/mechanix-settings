@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +14,7 @@ import 'package:mechanix_settings/features/bluetooth/data/models/bluetooth_adapt
 import 'package:mechanix_settings/core/widgets/custom_loader.dart';
 import 'package:mechanix_settings/features/bluetooth/data/models/file_transfer.dart';
 import 'package:mechanix_settings/features/bluetooth/presentation/screens/bluetooth_send_screen.dart';
+import 'package:mechanix_settings/l10n/app_localizations_en.dart';
 import '../helpers/bluetooth_test_helpers.dart';
 
 class MockBluetoothSendBloc
@@ -229,6 +232,8 @@ void main() {
           .value,
       0.25,
     );
+    // No speed yet: these are the first bytes timed.
+    expect(find.text('25 B of 100 B'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('bluetooth_send_cancel')));
 
@@ -353,5 +358,74 @@ void main() {
 
     expect(find.text('There are no files to send'), findsNothing);
     expect(find.text('My Devices'), findsOneWidget);
+  });
+
+  testWidgets('rebuilds only the progress for a progress update', (
+    tester,
+  ) async {
+    FileTransferProgress sending(int transferred) => FileTransferProgress(
+      fileIndex: 0,
+      fileName: 'a.jpg',
+      transferred: transferred,
+      size: 100,
+      status: FileTransferStatus.sending,
+    );
+    const state = BluetoothSendState(
+      files: files,
+      status: BluetoothSendStatus.sending,
+      device: tPairedDevice,
+    );
+    final controller = StreamController<BluetoothSendState>();
+    whenListen(
+      sendBloc,
+      controller.stream,
+      initialState: state.copyWith(progress: sending(10)),
+    );
+    await pump(tester);
+    final fileOf = tester.widget(find.text('File 1 of 2'));
+
+    controller.add(state.copyWith(progress: sending(60)));
+    // One frame for the mock's stream to deliver it, one to rebuild.
+    await tester.pump();
+    await tester.pump();
+
+    // Followed by the speed: timing began with the first update.
+    expect(find.textContaining('60 B of 100 B'), findsOneWidget);
+    // The same widget: the part around the progress was not rebuilt.
+    expect(identical(tester.widget(find.text('File 1 of 2')), fileOf), isTrue);
+    await controller.close();
+  });
+
+  group('transferDetails', () {
+    final l10n = AppLocalizationsEn();
+
+    String details(int transferred, int size, int timedBytes, int seconds) =>
+        transferDetails(
+          l10n,
+          transferred: transferred,
+          size: size,
+          timedBytes: timedBytes,
+          elapsed: Duration(seconds: seconds),
+        );
+
+    test('shows only the bytes until some were timed', () {
+      expect(details(512, 2048, 0, 0), '512 B of 2 KB');
+    });
+
+    test('adds the speed and the seconds left', () {
+      // 100 KB/s, 1.5 MB left.
+      expect(
+        details(512 * 1024, 2 * 1024 * 1024, 200 * 1024, 2),
+        '512 KB of 2.0 MB · 100 KB/s · about 16 s left',
+      );
+    });
+
+    test('gives minutes once a minute or more is left', () {
+      // 10 KB/s, 990 KB left: 99 s, so 2 min.
+      expect(
+        details(10 * 1024, 1000 * 1024, 10 * 1024, 1),
+        '10 KB of 1000 KB · 10 KB/s · about 2 min left',
+      );
+    });
   });
 }
