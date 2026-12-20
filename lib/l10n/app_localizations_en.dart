@@ -593,6 +593,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get bluetoothSendUpNext => 'Up next';
+
+  @override
   String bluetoothSendBytesOf(String sent, String total) {
     return '$sent of $total';
   }

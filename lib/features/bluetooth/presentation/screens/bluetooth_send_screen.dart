@@ -169,20 +169,21 @@ class _Sending extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    // Changes only when the next file starts: the progress of a file is left
-    // to _TransferProgress, so the rest is not rebuilt for each update.
-    final (:deviceName, :index, :total, :fileName) = context.select((
+    // Changes only when the next file starts or files are added: the
+    // progress of a file is left to _TransferProgress, so the rest is not
+    // rebuilt for each update. [files] is the same list until files are added.
+    final (:deviceName, :index, :files) = context.select((
       BluetoothSendBloc bloc,
     ) {
       final state = bloc.state;
-      final index = state.progress?.fileIndex ?? state.sentCount;
       return (
         deviceName: state.device?.name ?? '',
-        index: index,
-        total: state.files.length,
-        fileName: state.files[index].split('/').last,
+        index: state.progress?.fileIndex ?? state.sentCount,
+        files: state.files,
       );
     });
+    final names = [for (final path in files) path.split('/').last];
+    final waiting = names.skip(index + 1);
 
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -195,21 +196,49 @@ class _Sending extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            l10n.bluetoothSendFileOf(index + 1, total),
+            l10n.bluetoothSendFileOf(index + 1, names.length),
             style: theme.textTheme.bodyLarge!.copyWith(
               color: theme.colorScheme.onSecondaryFixed,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            fileName,
+            names[index],
             style: theme.textTheme.titleLarge,
             overflow: TextOverflow.ellipsis,
             maxLines: 1,
           ),
           const SizedBox(height: 16),
           const _TransferProgress(),
-          const Spacer(),
+          if (waiting.isEmpty)
+            const Spacer()
+          else ...[
+            const SizedBox(height: 24),
+            Text(
+              l10n.bluetoothSendUpNext,
+              style: theme.textTheme.bodyLarge!.copyWith(
+                color: theme.colorScheme.onSecondaryFixed,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final name in waiting)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        name,
+                        style: theme.textTheme.titleMedium,
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           _ActionButton(
             key: const Key('bluetooth_send_cancel'),
             icon: SettingIcons.cancel,

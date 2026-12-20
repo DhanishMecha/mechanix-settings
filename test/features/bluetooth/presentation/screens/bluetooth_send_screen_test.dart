@@ -234,6 +234,8 @@ void main() {
     );
     // No speed yet: these are the first bytes timed.
     expect(find.text('25 B of 100 B'), findsOneWidget);
+    // The last file: none waiting.
+    expect(find.text('Up next'), findsNothing);
 
     await tester.tap(find.byKey(const Key('bluetooth_send_cancel')));
 
@@ -358,6 +360,32 @@ void main() {
 
     expect(find.text('There are no files to send'), findsNothing);
     expect(find.text('My Devices'), findsOneWidget);
+  });
+
+  testWidgets('lists the files waiting after the one being sent', (
+    tester,
+  ) async {
+    when(() => sendBloc.state).thenReturn(
+      const BluetoothSendState(
+        files: ['/home/u/a.jpg', '/home/u/b.pdf', '/home/u/c.png'],
+        status: BluetoothSendStatus.sending,
+        device: tPairedDevice,
+        progress: FileTransferProgress(
+          fileIndex: 0,
+          fileName: 'a.jpg',
+          transferred: 0,
+          size: 100,
+          status: FileTransferStatus.sending,
+        ),
+      ),
+    );
+    await pump(tester);
+
+    expect(find.text('Up next'), findsOneWidget);
+    // Once, as the file being sent, not again in the list.
+    expect(find.text('a.jpg'), findsOneWidget);
+    expect(find.text('b.pdf'), findsOneWidget);
+    expect(find.text('c.png'), findsOneWidget);
   });
 
   testWidgets('rebuilds only the progress for a progress update', (

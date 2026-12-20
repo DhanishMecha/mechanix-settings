@@ -373,6 +373,7 @@
       }
     }
   },
+  "bluetoothSendUpNext": "Up next",
   "bluetoothSendBytesOf": "{sent} of {total}",
   "@bluetoothSendBytesOf": {
     "placeholders": {

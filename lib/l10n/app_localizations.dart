@@ -1144,6 +1144,12 @@ abstract class AppLocalizations {
   /// **'File {current} of {total}'**
   String bluetoothSendFileOf(int current, int total);
 
+  /// No description provided for @bluetoothSendUpNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Up next'**
+  String get bluetoothSendUpNext;
+
   /// No description provided for @bluetoothSendBytesOf.
   ///
   /// In en, this message translates to:
