@@ -22,30 +22,25 @@ class BluetoothPowerTile extends StatelessWidget {
         // used yet.
         final onTap = isLoading ? null : () => setPower(!isBluetoothOn);
 
-        // The tile's own onTap covers only the label, not its padding.
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: MechanixListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              vertical: 18,
-              horizontal: 24,
-            ),
-            label: Text(
-              AppLocalizations.of(context)!.bluetooth,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            onTap: onTap,
-            trailingWidgets: [
-              MechanixSwitch(
-                // A new switch once loaded, so it starts in the loaded
-                // position rather than sliding to it.
-                key: ValueKey(isLoading),
-                value: isBluetoothOn,
-                onChanged: isLoading ? null : setPower,
-              ),
-            ],
+        return MechanixListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            vertical: 18,
+            horizontal: 24,
           ),
+          label: Text(
+            AppLocalizations.of(context)!.bluetooth,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          onTap: onTap,
+          trailingWidgets: [
+            MechanixSwitch(
+              // A new switch once loaded, so it starts in the loaded
+              // position rather than sliding to it.
+              key: ValueKey(isLoading),
+              value: isBluetoothOn,
+              onChanged: isLoading ? null : setPower,
+            ),
+          ],
         );
       },
     );

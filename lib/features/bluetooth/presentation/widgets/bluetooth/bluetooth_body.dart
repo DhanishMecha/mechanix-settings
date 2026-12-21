@@ -50,45 +50,39 @@ class BluetoothBody extends StatelessWidget {
                       return const SizedBox.shrink();
                     }
 
-                    // The tile's own onTap does not cover its trailing widgets, such as
-                    // the device name.
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _navigateToAboutDevice(context),
-                      child: MechanixListTile(
-                        key: const ValueKey('about_device_tile'),
-                        contentPadding: const EdgeInsets.only(
-                          left: 24,
-                          right: 8,
-                          top: 4,
-                          bottom: 4,
-                        ),
-                        label: Text(
-                          l10n.aboutDevice,
-                          style: theme.textTheme.titleLarge!.copyWith(
-                            color: theme.colorScheme.onSecondaryFixed,
-                          ),
-                        ),
-                        onTap: () => _navigateToAboutDevice(context),
-                        trailingWidgets: [
-                          Text(
-                            deviceName,
-                            style: theme.textTheme.titleLarge!.copyWith(
-                              color: theme.colorScheme.onPrimaryFixed,
-                            ),
-                          ),
-                          MechanixIconButton.standard(
-                            key: const ValueKey('about_device_button'),
-                            type: IconButtonType.rounded,
-                            icon: ImageIcon(
-                              const AssetImage(SettingIcons.caretRight),
-                              color: theme.colorScheme.onSurface,
-                              size: 20,
-                            ),
-                            onPressed: () => _navigateToAboutDevice(context),
-                          ),
-                        ],
+                    return MechanixListTile(
+                      key: const ValueKey('about_device_tile'),
+                      contentPadding: const EdgeInsets.only(
+                        left: 24,
+                        right: 8,
+                        top: 4,
+                        bottom: 4,
                       ),
+                      label: Text(
+                        l10n.aboutDevice,
+                        style: theme.textTheme.titleLarge!.copyWith(
+                          color: theme.colorScheme.onSecondaryFixed,
+                        ),
+                      ),
+                      onTap: () => _navigateToAboutDevice(context),
+                      trailingWidgets: [
+                        Text(
+                          deviceName,
+                          style: theme.textTheme.titleLarge!.copyWith(
+                            color: theme.colorScheme.onPrimaryFixed,
+                          ),
+                        ),
+                        MechanixIconButton.standard(
+                          key: const ValueKey('about_device_button'),
+                          type: IconButtonType.rounded,
+                          icon: ImageIcon(
+                            const AssetImage(SettingIcons.caretRight),
+                            color: theme.colorScheme.onSurface,
+                            size: 20,
+                          ),
+                          onPressed: () => _navigateToAboutDevice(context),
+                        ),
+                      ],
                     );
                   },
                 ),

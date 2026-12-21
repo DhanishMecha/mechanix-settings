@@ -28,42 +28,37 @@ class BluetoothAdapterTile extends StatelessWidget {
         final inUse = adapters.firstWhereOrNull((adapter) => adapter.isInUse);
         void open() => BluetoothAdapterSheet.show(context);
 
-        // The tile's own onTap does not cover its trailing widgets.
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: open,
-          child: MechanixListTile(
-            contentPadding: const EdgeInsets.only(
-              left: 24,
-              right: 8,
-              top: 4,
-              bottom: 4,
-            ),
-            label: Text(
-              AppLocalizations.of(context)!.bluetoothAdapter,
-              style: theme.textTheme.titleLarge!.copyWith(
-                color: theme.colorScheme.onSecondaryFixed,
-              ),
-            ),
-            onTap: open,
-            trailingWidgets: [
-              Text(
-                inUse?.address ?? '',
-                style: theme.textTheme.titleLarge!.copyWith(
-                  color: theme.colorScheme.onPrimaryFixed,
-                ),
-              ),
-              MechanixIconButton.standard(
-                type: IconButtonType.rounded,
-                icon: ImageIcon(
-                  const AssetImage(SettingIcons.caretRight),
-                  color: theme.colorScheme.onSurface,
-                  size: 20,
-                ),
-                onPressed: open,
-              ),
-            ],
+        return MechanixListTile(
+          contentPadding: const EdgeInsets.only(
+            left: 24,
+            right: 8,
+            top: 4,
+            bottom: 4,
           ),
+          label: Text(
+            AppLocalizations.of(context)!.bluetoothAdapter,
+            style: theme.textTheme.titleLarge!.copyWith(
+              color: theme.colorScheme.onSecondaryFixed,
+            ),
+          ),
+          onTap: open,
+          trailingWidgets: [
+            Text(
+              inUse?.address ?? '',
+              style: theme.textTheme.titleLarge!.copyWith(
+                color: theme.colorScheme.onPrimaryFixed,
+              ),
+            ),
+            MechanixIconButton.standard(
+              type: IconButtonType.rounded,
+              icon: ImageIcon(
+                const AssetImage(SettingIcons.caretRight),
+                color: theme.colorScheme.onSurface,
+                size: 20,
+              ),
+              onPressed: open,
+            ),
+          ],
         );
       },
     );
