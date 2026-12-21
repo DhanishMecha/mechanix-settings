@@ -11,6 +11,9 @@ import 'package:nm/nm.dart';
 
 class MockWirelessRepository extends Mock implements WirelessRepository {}
 
+class MockActiveConnection extends Mock
+    implements NetworkManagerActiveConnection {}
+
 void main() {
   late MockWirelessRepository mockWirelessRepository;
 
@@ -32,6 +35,7 @@ void main() {
     registerFallbackValue(IPv4ConfigType.manual);
     registerFallbackValue(IPv6ConfigType.manual);
     registerFallbackValue(DNSConfigType.manual);
+    registerFallbackValue(MockActiveConnection());
   });
 
   void setupDefaultMocks(MockWirelessRepository repository) {
@@ -50,7 +54,13 @@ void main() {
     when(
       () => repository.getWirelessDeviceEventsStream(),
     ).thenAnswer((_) => const Stream<List<String>>.empty());
-    when(() => repository.addNetwork(any(), any())).thenAnswer((_) async {});
+    when(
+      () => repository.addNetwork(any(), any()),
+    ).thenAnswer((_) async => MockActiveConnection());
+    when(
+      () => repository.connectionAttemptState(any()),
+    ).thenReturn(ConnectionAttemptState.inProgress);
+    when(() => repository.getWifiDeviceFailureReason()).thenReturn(null);
     when(() => repository.forgetNetwork(any())).thenAnswer((_) async {});
     when(() => repository.updateNetwork(any())).thenAnswer((_) async {});
     when(
@@ -362,7 +372,7 @@ void main() {
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
           () => mockWirelessRepository.connectToNetwork(any()),
-        ).thenAnswer((_) async {});
+        ).thenAnswer((_) async => MockActiveConnection());
         return WirelessBloc(wirelessRepository: mockWirelessRepository);
       },
       act: (bloc) => bloc.add(const ConnectToNetworkEvent('Test_WiFi')),
@@ -420,7 +430,7 @@ void main() {
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
           () => mockWirelessRepository.connectToNetwork(any()),
-        ).thenAnswer((_) async {});
+        ).thenAnswer((_) async => MockActiveConnection());
         when(
           () => mockWirelessRepository.getWifiDeviceState(),
         ).thenReturn(NetworkManagerDeviceState.config);
@@ -438,6 +448,136 @@ void main() {
           'Test_WiFi',
         ),
       ],
+    );
+  });
+
+  group('Connection attempt outcome', () {
+    late StreamController<List<String>> deviceEvents;
+    late ConnectionAttemptState attemptState;
+
+    WirelessBloc buildBloc() {
+      mockWirelessRepository = MockWirelessRepository();
+      setupDefaultMocks(mockWirelessRepository);
+      stubWirelessActiveDefaults(mockWirelessRepository);
+      deviceEvents = StreamController<List<String>>.broadcast();
+      attemptState = ConnectionAttemptState.inProgress;
+      when(
+        () => mockWirelessRepository.getDeviceEventsStream(),
+      ).thenAnswer((_) => deviceEvents.stream);
+      when(
+        () => mockWirelessRepository.connectToNetwork(any()),
+      ).thenAnswer((_) async => MockActiveConnection());
+      when(
+        () => mockWirelessRepository.connectionAttemptState(any()),
+      ).thenAnswer((_) => attemptState);
+      return WirelessBloc(wirelessRepository: mockWirelessRepository);
+    }
+
+    /// A device event, then the refresh it schedules.
+    Future<void> deviceEvent() async {
+      deviceEvents.add(['State']);
+      await Future.delayed(const Duration(milliseconds: 400));
+    }
+
+    blocTest<WirelessBloc, WirelessState>(
+      'no failure while the previous network is still connected',
+      build: () {
+        final bloc = buildBloc();
+        const previous = WifiNetwork(name: 'Wi-Fi A', isConnected: true);
+        when(
+          () => mockWirelessRepository.getMyNetworks(
+            savedNetworks: any(named: 'savedNetworks'),
+          ),
+        ).thenAnswer((_) async => [previous]);
+        return bloc;
+      },
+      act: (bloc) async {
+        bloc.add(const ConnectToNetworkEvent('Wi-Fi B'));
+        await Future.delayed(Duration.zero);
+        // The device still reports Wi-Fi A as activated.
+        await deviceEvent();
+      },
+      tearDown: () => deviceEvents.close(),
+      verify: (bloc) {
+        expect(bloc.state.error, isNull);
+        expect(bloc.state.connectingNetworkName, 'Wi-Fi B');
+        expect(bloc.state.connectedNetworkName, 'Wi-Fi A');
+      },
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'clears connecting without an error when the attempt connects',
+      build: buildBloc,
+      act: (bloc) async {
+        bloc.add(const ConnectToNetworkEvent('Wi-Fi B'));
+        await Future.delayed(Duration.zero);
+        attemptState = ConnectionAttemptState.connected;
+        await deviceEvent();
+      },
+      tearDown: () => deviceEvents.close(),
+      verify: (bloc) {
+        expect(bloc.state.error, isNull);
+        expect(bloc.state.connectingNetworkName, isNull);
+      },
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'reports a failure when the attempt fails',
+      build: buildBloc,
+      act: (bloc) async {
+        bloc.add(const ConnectToNetworkEvent('Wi-Fi B'));
+        await Future.delayed(Duration.zero);
+        attemptState = ConnectionAttemptState.failed;
+        await deviceEvent();
+      },
+      tearDown: () => deviceEvents.close(),
+      verify: (bloc) {
+        expect(bloc.state.connectingNetworkName, isNull);
+        expect(bloc.state.error?.type, WirelessErrorType.connectionFailed);
+        expect(bloc.state.error?.data, {'networkName': 'Wi-Fi B'});
+      },
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'no failure when the password dialog was cancelled',
+      build: buildBloc,
+      act: (bloc) async {
+        bloc.add(const ConnectToNetworkEvent('Wi-Fi B'));
+        await Future.delayed(Duration.zero);
+        // The device fails for missing secrets, then moves on.
+        when(
+          () => mockWirelessRepository.getWifiDeviceFailureReason(),
+        ).thenReturn(NetworkManagerDeviceStateReason.noSecrets);
+        deviceEvents.add(['State']);
+        await Future.delayed(Duration.zero);
+        when(
+          () => mockWirelessRepository.getWifiDeviceFailureReason(),
+        ).thenReturn(null);
+        attemptState = ConnectionAttemptState.failed;
+        await deviceEvent();
+      },
+      tearDown: () => deviceEvents.close(),
+      verify: (bloc) {
+        expect(bloc.state.connectingNetworkName, isNull);
+        expect(bloc.state.error, isNull);
+      },
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'reports a failure when nothing could be started',
+      build: () {
+        final bloc = buildBloc();
+        when(
+          () => mockWirelessRepository.connectToNetwork(any()),
+        ).thenAnswer((_) async => null);
+        return bloc;
+      },
+      act: (bloc) => bloc.add(const ConnectToNetworkEvent('Gone')),
+      tearDown: () => deviceEvents.close(),
+      verify: (bloc) {
+        expect(bloc.state.connectingNetworkName, isNull);
+        expect(bloc.state.error?.type, WirelessErrorType.connectionFailed);
+      },
     );
   });
 
@@ -765,7 +905,7 @@ void main() {
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
           () => mockWirelessRepository.connectToNetwork(any()),
-        ).thenAnswer((_) async {});
+        ).thenAnswer((_) async => MockActiveConnection());
         return WirelessBloc(wirelessRepository: mockWirelessRepository);
       },
       seed: () => const WirelessState(
@@ -777,13 +917,15 @@ void main() {
         bloc.add(const ConnectToNetworkEvent('Wi-Fi B'));
       },
       expect: () => [
-        isA<WirelessState>()
-            .having(
-              (s) => s.connectingNetworkName,
-              'connectingNetworkName',
-              'Wi-Fi B',
-            )
-            .having((s) => s.hasNoInternet, 'hasNoInternet', false),
+        // Connecting, then the reload that follows the request.
+        for (var i = 0; i < 2; i++)
+          isA<WirelessState>()
+              .having(
+                (s) => s.connectingNetworkName,
+                'connectingNetworkName',
+                'Wi-Fi B',
+              )
+              .having((s) => s.hasNoInternet, 'hasNoInternet', false),
       ],
     );
 
@@ -795,7 +937,7 @@ void main() {
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
           () => mockWirelessRepository.connectToNetwork(any()),
-        ).thenAnswer((_) async {});
+        ).thenAnswer((_) async => MockActiveConnection());
         when(
           () => mockWirelessRepository.getWifiDeviceState(),
         ).thenReturn(NetworkManagerDeviceState.disconnected);

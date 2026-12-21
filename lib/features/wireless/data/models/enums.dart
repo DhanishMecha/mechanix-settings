@@ -148,3 +148,6 @@ extension WifiSignalTypeIcon on WifiSignalType {
 }
 
 enum WirelessErrorType { connectionFailed, addNetworkFailed }
+
+/// Progress of one connection attempt.
+enum ConnectionAttemptState { inProgress, connected, failed }

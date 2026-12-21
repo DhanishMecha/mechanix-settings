@@ -30,7 +30,18 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
   bool _isLoading = false;
   Timer? _refreshTimer;
   Timer? _scanTimer;
+
+  /// True from a connect request until its outcome is known.
   bool _connectionInProgress = false;
+
+  /// The current attempt, once NetworkManager has started it. Its own state
+  /// decides the outcome: the device may still show the previous network as
+  /// connected right after the request.
+  NetworkManagerActiveConnection? _attempt;
+
+  /// Why the device failed during the current attempt. The failed state lasts
+  /// only a moment, so it is recorded when it happens.
+  NetworkManagerDeviceStateReason? _failureReason;
 
   /// Number of visible screens that requested periodic scanning.
   int _periodicScanClients = 0;
@@ -43,7 +54,9 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         ),
       ) {
     on<InitWifi>(_onInit);
-    on<LoadWireless>(_onLoadWireless, transformer: droppable());
+    // Not droppable: a load requested while one runs is queued by
+    // _reloadScheduled, so the final state of an attempt is never missed.
+    on<LoadWireless>(_onLoadWireless);
     on<ToggleWirelessPower>(_onToggleWirelessPower, transformer: restartable());
     on<ScanNetworks>(_onScanNetworks, transformer: droppable());
     on<ConnectToNetworkEvent>(_onConnectToNetwork, transformer: restartable());
@@ -110,6 +123,10 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
 
       // Listen to specific Wi-Fi device property changes (e.g., state transitions)
       _deviceEventsSub = deviceEventsStream.listen((events) async {
+        if (_connectionInProgress) {
+          _failureReason =
+              wirelessRepository.getWifiDeviceFailureReason() ?? _failureReason;
+        }
         await _scheduleWirelessRefresh();
       });
 
@@ -132,47 +149,14 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     emit(state.copyWith(connectivityState: event.connectivityState));
   }
 
-  /// Reloads the wireless network lists from NetworkManager, ensuring that we
-  /// ignore intermediate states to prevent interference (e.g. dismissing password dialogs).
+  /// Reloads the wireless network lists from NetworkManager once events stop
+  /// arriving for a moment.
   Future<void> _scheduleWirelessRefresh() async {
     _refreshTimer?.cancel();
 
-    _refreshTimer = Timer(const Duration(milliseconds: 250), () async {
-      try {
-        if (isClosed) return;
-
-        final deviceState = wirelessRepository.getWifiDeviceState();
-
-        if (_connectionInProgress &&
-            (deviceState == NetworkManagerDeviceState.activated ||
-                deviceState == NetworkManagerDeviceState.failed)) {
-          _connectionInProgress = false;
-          add(const LoadWireless(requestScan: false));
-          return;
-        }
-
-        // Ignore intermediate transient states while authentication/configuration is happening
-        if (_connectionInProgress &&
-            const {
-              NetworkManagerDeviceState.deactivating,
-              NetworkManagerDeviceState.disconnected,
-              NetworkManagerDeviceState.unavailable,
-              NetworkManagerDeviceState.needAuth,
-              NetworkManagerDeviceState.prepare,
-              NetworkManagerDeviceState.config,
-              NetworkManagerDeviceState.ipConfig,
-              NetworkManagerDeviceState.ipCheck,
-              NetworkManagerDeviceState.secondaries,
-              NetworkManagerDeviceState.unmanaged,
-              NetworkManagerDeviceState.unknown,
-            }.contains(deviceState)) {
-          return;
-        }
-
-        add(const LoadWireless(requestScan: false));
-      } catch (e, stackTrace) {
-        AppLogger.e('Failed to refresh wireless state: $e', stack: stackTrace);
-      }
+    _refreshTimer = Timer(const Duration(milliseconds: 250), () {
+      if (isClosed) return;
+      add(const LoadWireless(requestScan: false));
     });
   }
 
@@ -211,6 +195,7 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     try {
       final isEnabled = wirelessRepository.isWirelessEnabled();
       if (!isEnabled) {
+        _endAttempt();
         emit(
           state.copyWith(
             isWirelessOn: false,
@@ -270,29 +255,28 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       String? connectingName = state.connectingNetworkName;
       WirelessFailure? failure = state.error;
 
-      // Clear the pending connection on success, or report an error if the
-      // connection attempt failed or was terminated.
-      if (connectingName != null) {
-        if (deviceState == NetworkManagerDeviceState.activated &&
-            connectedName == connectingName) {
-          connectingName = null;
-          failure = null;
-          _connectionInProgress = false;
-        } else if (deviceState == NetworkManagerDeviceState.failed) {
-          failure = WirelessFailure(
-            type: WirelessErrorType.connectionFailed,
-            message: 'Failed to connect to $connectingName',
-            data: {'networkName': connectingName},
-          );
-          connectingName = null;
-          _connectionInProgress = false;
-        } else if (!_connectionInProgress) {
-          failure = WirelessFailure(
-            type: WirelessErrorType.connectionFailed,
-            message: 'Failed to connect to $connectingName',
-            data: {'networkName': connectingName},
-          );
-          connectingName = null;
+      // Finish the pending attempt once NetworkManager decided its outcome.
+      final attempt = _attempt;
+      if (connectingName != null && attempt != null) {
+        switch (wirelessRepository.connectionAttemptState(attempt)) {
+          case ConnectionAttemptState.inProgress:
+            break;
+          case ConnectionAttemptState.connected:
+            connectingName = null;
+            failure = null;
+            _endAttempt();
+          case ConnectionAttemptState.failed:
+            // No secrets: the password dialog was cancelled (or the agent
+            // could not ask), so there is nothing to report.
+            if (_failureReason != NetworkManagerDeviceStateReason.noSecrets) {
+              failure = WirelessFailure(
+                type: WirelessErrorType.connectionFailed,
+                message: 'Failed to connect to $connectingName',
+                data: {'networkName': connectingName},
+              );
+            }
+            connectingName = null;
+            _endAttempt();
         }
       }
 
@@ -323,6 +307,18 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     }
   }
 
+  void _startAttempt() {
+    _connectionInProgress = true;
+    _attempt = null;
+    _failureReason = null;
+  }
+
+  void _endAttempt() {
+    _connectionInProgress = false;
+    _attempt = null;
+    _failureReason = null;
+  }
+
   /// Saved, my and available networks, read again from NetworkManager after
   /// a change.
   Future<
@@ -347,6 +343,7 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     Emitter<WirelessState> emit,
   ) async {
     try {
+      _endAttempt();
       if (event.isEnabled) {
         emit(
           state.copyWith(
@@ -421,12 +418,18 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     Emitter<WirelessState> emit,
   ) async {
     try {
-      _connectionInProgress = true;
+      _startAttempt();
       emit(state.copyWith(connectingNetworkName: event.name, error: null));
 
-      await wirelessRepository.connectToNetwork(event.name);
+      final attempt = await wirelessRepository.connectToNetwork(event.name);
+      if (attempt == null) {
+        throw StateError('"${event.name}" is no longer available');
+      }
+      _attempt = attempt;
+      // The attempt may already have finished while it was being started.
+      add(const LoadWireless(requestScan: false));
     } catch (e, stackTrace) {
-      _connectionInProgress = false;
+      _endAttempt();
       emit(
         state.copyWith(
           connectingNetworkName: null,
@@ -447,26 +450,18 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     Emitter<WirelessState> emit,
   ) async {
     try {
-      _connectionInProgress = true;
+      _startAttempt();
       emit(state.copyWith(connectingNetworkName: event.name, error: null));
 
-      await wirelessRepository.addNetwork(
+      _attempt = await wirelessRepository.addNetwork(
         event.name,
         event.security,
         password: event.password,
       );
-
-      final lists = await _readNetworkLists();
-
-      emit(
-        state.copyWith(
-          savedNetworks: lists.saved,
-          myNetworks: lists.mine,
-          availableNetworks: lists.available,
-        ),
-      );
+      // Reloads the lists too, now that the profile is saved.
+      add(const LoadWireless(requestScan: false));
     } catch (e, stackTrace) {
-      _connectionInProgress = false;
+      _endAttempt();
       emit(
         state.copyWith(
           connectingNetworkName: null,

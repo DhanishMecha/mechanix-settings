@@ -285,9 +285,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
   /// No password is sent: when one is needed (a new network, no stored
   /// secret, a wrong one, or changed security), NetworkManager asks the
   /// secret agent, which shows the password dialog.
+  ///
+  /// Returns the attempt's active connection, for
+  /// [connectionAttemptState], or `null` when nothing was started.
   @override
-  Future<void> connectToNetwork(String name) async {
-    if (!_connected) return;
+  Future<NetworkManagerActiveConnection?> connectToNetwork(String name) async {
+    if (!_connected) return null;
     final wifiDevice = getWifiDevice();
     if (wifiDevice == null ||
         wifiDevice.state == NetworkManagerDeviceState.unavailable) {
@@ -334,21 +337,39 @@ class WirelessRepositoryImpl implements WirelessRepository {
         }
       }
 
-      await _client.activateConnection(
+      return _client.activateConnection(
         connection: existingConnection,
         device: wifiDevice,
       );
-      return;
     }
 
-    if (ap != null) {
-      // NetworkManager fills in the security from the access point and asks
-      // the secret agent for the password.
-      await _client.addAndActivateConnection(
-        device: wifiDevice,
-        accessPoint: ap,
-      );
+    if (ap == null) return null;
+
+    // NetworkManager fills in the security from the access point and asks
+    // the secret agent for the password.
+    return _client.addAndActivateConnection(
+      device: wifiDevice,
+      accessPoint: ap,
+    );
+  }
+
+  @override
+  ConnectionAttemptState connectionAttemptState(
+    NetworkManagerActiveConnection attempt,
+  ) {
+    // The attempt's last state is kept after NetworkManager removes it.
+    final state = attempt.state;
+    if (state == NetworkManagerActiveConnectionState.activated) {
+      return ConnectionAttemptState.connected;
     }
+    final stillActive = _client.activeConnections.any(
+      (c) => c.uuid == attempt.uuid,
+    );
+    if (state == NetworkManagerActiveConnectionState.deactivated ||
+        !stillActive) {
+      return ConnectionAttemptState.failed;
+    }
+    return ConnectionAttemptState.inProgress;
   }
 
   /// `802-11-wireless-security` settings for [keyMgmt], without a secret.
@@ -389,8 +410,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
   ///
   /// If a saved profile with the same SSID already exists, it is reused instead
   /// of creating a duplicate connection.
+  ///
+  /// Returns the attempt's active connection, for [connectionAttemptState].
   @override
-  Future<void> addNetwork(
+  Future<NetworkManagerActiveConnection> addNetwork(
     String name,
     WirelessSecurity security, {
     String? password,
@@ -409,11 +432,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
         'Hidden network profile for $name already exists. Activating it.',
       );
 
-      await _client.activateConnection(
+      return _client.activateConnection(
         connection: existingConnection,
         device: wifiDevice,
       );
-      return;
     }
 
     AppLogger.i(
@@ -450,7 +472,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
     );
 
     // Save the connection profile and immediately activate it.
-    await _client.addAndActivateConnection(
+    return _client.addAndActivateConnection(
       device: wifiDevice,
       connection: connection,
     );
@@ -1059,6 +1081,13 @@ class WirelessRepositoryImpl implements WirelessRepository {
   NetworkManagerDeviceState? getWifiDeviceState() {
     final device = getWifiDevice();
     return device?.state;
+  }
+
+  @override
+  NetworkManagerDeviceStateReason? getWifiDeviceFailureReason() {
+    final stateReason = getWifiDevice()?.stateReason;
+    if (stateReason?.state != NetworkManagerDeviceState.failed) return null;
+    return stateReason!.reason;
   }
 
   @override

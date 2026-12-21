@@ -22,8 +22,15 @@ abstract class WirelessRepository {
     required List<WifiNetwork> savedNetworks,
   });
 
-  Future<void> connectToNetwork(String name);
-  Future<void> addNetwork(
+  Future<NetworkManagerActiveConnection?> connectToNetwork(String name);
+
+  /// Whether the attempt [connectToNetwork] or [addNetwork] started has
+  /// connected, failed, or is still going.
+  ConnectionAttemptState connectionAttemptState(
+    NetworkManagerActiveConnection attempt,
+  );
+
+  Future<NetworkManagerActiveConnection> addNetwork(
     String name,
     WirelessSecurity security, {
     String? password,
@@ -62,6 +69,9 @@ abstract class WirelessRepository {
   Stream<List<String>> getDeviceEventsStream();
 
   NetworkManagerDeviceState? getWifiDeviceState();
+
+  /// Why the Wi-Fi device failed, while it is in the failed state.
+  NetworkManagerDeviceStateReason? getWifiDeviceFailureReason();
 
   Future<List<WifiNetwork>> getMyNetworks({
     required List<WifiNetwork> savedNetworks,

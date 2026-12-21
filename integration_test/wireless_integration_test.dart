@@ -22,6 +22,9 @@ import 'package:mechanix_settings/l10n/app_localizations.dart';
 
 class MockWirelessRepository extends Mock implements WirelessRepository {}
 
+class MockActiveConnection extends Mock
+    implements NetworkManagerActiveConnection {}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -68,6 +71,7 @@ void main() {
         ),
       );
       registerFallbackValue(WirelessSecurity.none);
+      registerFallbackValue(MockActiveConnection());
       registerFallbackValue(IPv4ConfigType.automatic);
       registerFallbackValue(IPv6ConfigType.automatic);
       registerFallbackValue(DNSConfigType.automatic);
@@ -119,10 +123,13 @@ void main() {
       ).thenAnswer((_) async {});
       when(
         () => mockWirelessRepository.connectToNetwork(any()),
-      ).thenAnswer((_) async {});
+      ).thenAnswer((_) async => MockActiveConnection());
       when(
         () => mockWirelessRepository.addNetwork(any(), any()),
-      ).thenAnswer((_) async {});
+      ).thenAnswer((_) async => MockActiveConnection());
+      when(
+        () => mockWirelessRepository.connectionAttemptState(any()),
+      ).thenReturn(ConnectionAttemptState.inProgress);
       when(
         () => mockWirelessRepository.forgetNetwork(any()),
       ).thenAnswer((_) async {});
