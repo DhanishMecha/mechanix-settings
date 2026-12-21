@@ -246,35 +246,4 @@ void main() {
       await flushSnackbars(tester);
     });
   });
-
-  group('DNSScreen Widget Tests', () {
-    testWidgets('hosts the sheet content and pops after saving', (
-      WidgetTester tester,
-    ) async {
-      useTallSurface(tester);
-      await pumpSheetHost(
-        tester,
-        open: (context) => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => DNSScreen(
-              network: network,
-              currentConfig: DNSConfigType.automatic,
-              servers: const [],
-              onSaved: saved.add,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.byType(DNSScreen), findsOneWidget);
-      expect(find.byType(DNSBottomSheet), findsOneWidget);
-
-      await tapSave(tester);
-      await tester.pumpAndSettle();
-
-      expect(saved.single.configType, DNSConfigType.automatic);
-      expect(saved.single.servers, isEmpty);
-      expect(find.byType(DNSScreen), findsNothing);
-    });
-  });
 }

@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:mechanix_settings/features/wireless/data/models/access_points.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
-import 'package:mechanix_settings/features/wireless/data/models/saved_networks.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:nm/nm.dart';
 
@@ -21,7 +19,7 @@ abstract class WirelessRepository {
 
   Future<List<WifiNetwork>> getAvailableNetworks({
     bool requestScan = true,
-    List<WifiNetwork>? savedNetworks,
+    required List<WifiNetwork> savedNetworks,
   });
 
   Future<void> connectToNetwork(String name);
@@ -57,30 +55,17 @@ abstract class WirelessRepository {
 
   Future<void> forgetNetwork(WifiNetwork network);
 
-  Future<NetworkManagerSettingsConnection?> getAccessPointConnectionSettings(
-    NetworkManagerDevice device,
-    NetworkManagerAccessPoint accessPoint,
-  );
-
-  Future<String?> getSavedWifiPsk(
-    NetworkManagerDevice device,
-    NetworkManagerAccessPoint accessPoint,
-  );
-
   Stream<List<String>> getWifiEventsStream();
 
   Stream<List<String>> getWirelessDeviceEventsStream();
 
   Stream<List<String>> getDeviceEventsStream();
 
-  Future<({AccessPoints? active, List<AccessPoints> available})>
-  availableAccessPoints({bool requestScan = true});
-
-  Future<List<SavedWirelessNetwork>> getSavedWirelessNetworks();
-
   NetworkManagerDeviceState? getWifiDeviceState();
 
-  Future<List<WifiNetwork>> getMyNetworks({List<WifiNetwork>? savedNetworks});
+  Future<List<WifiNetwork>> getMyNetworks({
+    required List<WifiNetwork> savedNetworks,
+  });
 
   NetworkManagerConnectivityState getConnectivityState();
 

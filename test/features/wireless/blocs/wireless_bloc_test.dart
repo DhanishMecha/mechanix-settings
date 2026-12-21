@@ -92,7 +92,6 @@ void main() {
     when(
       () => repository.getSavedNetworks(),
     ).thenAnswer((_) async => savedNetworks ?? []);
-    when(() => repository.getMyNetworks()).thenAnswer((_) async => []);
     when(
       () =>
           repository.getMyNetworks(savedNetworks: any(named: 'savedNetworks')),

@@ -370,33 +370,3 @@ class _DnsServerRow extends StatelessWidget {
     );
   }
 }
-
-class DNSScreen extends StatelessWidget {
-  final WifiNetwork network;
-  final DNSConfigType currentConfig;
-  final List<String> servers;
-  final ValueChanged<DNSSettingsResult> onSaved;
-
-  const DNSScreen({
-    super.key,
-    required this.network,
-    required this.currentConfig,
-    required this.servers,
-    required this.onSaved,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
-      body: SafeArea(
-        child: DNSBottomSheet(
-          network: network,
-          currentConfig: currentConfig,
-          servers: servers,
-          onSaved: onSaved,
-        ),
-      ),
-    );
-  }
-}

@@ -237,7 +237,6 @@ class _ConnectingNetworkTile extends StatelessWidget {
               isSecured: true,
               signalLevel: 0,
               isConnected: false,
-              isConnecting: true,
             ),
           ),
         );

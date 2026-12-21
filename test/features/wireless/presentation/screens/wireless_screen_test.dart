@@ -159,16 +159,6 @@ void main() {
       },
     );
 
-    testWidgets('shows snackbar on unknown error', (WidgetTester tester) async {
-      await pumpWithError(
-        tester,
-        const WirelessFailure(type: WirelessErrorType.unknown),
-      );
-
-      final l10n = l10nOf(tester, find.byType(WirelessScreen));
-      expect(find.text(l10n.unknownError), findsOneWidget);
-    });
-
     testWidgets('does not show a snackbar when state has no error', (
       WidgetTester tester,
     ) async {

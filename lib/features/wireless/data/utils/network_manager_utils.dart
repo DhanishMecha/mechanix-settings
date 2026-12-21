@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:dbus/dbus.dart';
 import 'package:nm/nm.dart';
 
 class NetworkManagerUtils {
@@ -75,70 +72,6 @@ class NetworkManagerUtils {
     }
 
     return parts[0] | (parts[1] << 8) | (parts[2] << 16) | (parts[3] << 24);
-  }
-
-  /// Flattens nested connection settings map into flat dot-delimited key names.
-  static Map<String, dynamic> flattenConnectionSettings(
-    Map<String, Map<String, DBusValue>> rawSettings,
-  ) {
-    final flat = <String, dynamic>{};
-
-    rawSettings.forEach((section, entries) {
-      entries.forEach((key, value) {
-        flat['$section.$key'] = dbusValueToDart(value, keyName: key);
-      });
-    });
-
-    return flat;
-  }
-
-  /// Converts DBusValue representation of properties to native Dart equivalents.
-  static dynamic dbusValueToDart(DBusValue value, {String? keyName}) {
-    if (value is DBusString ||
-        value is DBusInt32 ||
-        value is DBusUint32 ||
-        value is DBusInt64 ||
-        value is DBusUint64 ||
-        value is DBusDouble ||
-        value is DBusBoolean) {
-      return value.toNative();
-    }
-
-    if (value is DBusArray &&
-        value.signature == DBusSignature('y') &&
-        (keyName == 'ssid' ||
-            keyName?.toLowerCase().contains('ssid') == true)) {
-      final bytes = value.children
-          .whereType<DBusByte>()
-          .map((e) => e.value)
-          .toList();
-
-      try {
-        return utf8.decode(bytes, allowMalformed: true);
-      } catch (_) {
-        return bytes;
-      }
-    }
-
-    if (value is DBusArray) {
-      return value.children.map((e) => dbusValueToDart(e)).toList();
-    }
-
-    if (value is DBusDict) {
-      return value.children.map(
-        (key, value) => MapEntry(dbusValueToDart(key), dbusValueToDart(value)),
-      );
-    }
-
-    if (value is DBusVariant) {
-      return dbusValueToDart(value.value);
-    }
-
-    if (value is DBusByte) {
-      return value.value;
-    }
-
-    return value;
   }
 
   static String? keyMgmtFromAccessPoint(NetworkManagerAccessPoint? ap) {

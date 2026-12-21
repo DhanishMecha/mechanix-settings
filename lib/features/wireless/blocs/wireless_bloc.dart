@@ -6,6 +6,7 @@ import 'package:mechanix_settings/core/utils/app_logger.dart';
 import 'package:mechanix_settings/features/wireless/blocs/wireless_event.dart';
 import 'package:mechanix_settings/features/wireless/blocs/wireless_state.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
+import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:mechanix_settings/features/wireless/data/repositories/wireless_repository.dart';
 import 'package:nm/nm.dart';
 
@@ -322,6 +323,24 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     }
   }
 
+  /// Saved, my and available networks, read again from NetworkManager after
+  /// a change.
+  Future<
+    ({
+      List<WifiNetwork> saved,
+      List<WifiNetwork> mine,
+      List<WifiNetwork> available,
+    })
+  >
+  _readNetworkLists() async {
+    final saved = await wirelessRepository.getSavedNetworks();
+    final mine = await wirelessRepository.getMyNetworks(savedNetworks: saved);
+    final available = await wirelessRepository.getAvailableNetworks(
+      savedNetworks: saved,
+    );
+    return (saved: saved, mine: mine, available: available);
+  }
+
   /// Toggles the hardware/software Wi-Fi power state via NetworkManager.
   Future<void> _onToggleWirelessPower(
     ToggleWirelessPower event,
@@ -437,19 +456,13 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         password: event.password,
       );
 
-      final savedNetworks = await wirelessRepository.getSavedNetworks();
-      final myNetworks = await wirelessRepository.getMyNetworks(
-        savedNetworks: savedNetworks,
-      );
-      final availableNetworks = await wirelessRepository.getAvailableNetworks(
-        savedNetworks: savedNetworks,
-      );
+      final lists = await _readNetworkLists();
 
       emit(
         state.copyWith(
-          savedNetworks: savedNetworks,
-          myNetworks: myNetworks,
-          availableNetworks: availableNetworks,
+          savedNetworks: lists.saved,
+          myNetworks: lists.mine,
+          availableNetworks: lists.available,
         ),
       );
     } catch (e, stackTrace) {
@@ -475,19 +488,13 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
   ) async {
     try {
       await wirelessRepository.updateNetwork(event.network);
-      final savedNetworks = await wirelessRepository.getSavedNetworks();
-      final myNetworks = await wirelessRepository.getMyNetworks(
-        savedNetworks: savedNetworks,
-      );
-      final availableNetworks = await wirelessRepository.getAvailableNetworks(
-        savedNetworks: savedNetworks,
-      );
+      final lists = await _readNetworkLists();
 
       emit(
         state.copyWith(
-          savedNetworks: savedNetworks,
-          myNetworks: myNetworks,
-          availableNetworks: availableNetworks,
+          savedNetworks: lists.saved,
+          myNetworks: lists.mine,
+          availableNetworks: lists.available,
         ),
       );
     } catch (e, stackTrace) {
@@ -509,19 +516,13 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         event.router,
       );
 
-      final savedNetworks = await wirelessRepository.getSavedNetworks();
-      final myNetworks = await wirelessRepository.getMyNetworks(
-        savedNetworks: savedNetworks,
-      );
-      final availableNetworks = await wirelessRepository.getAvailableNetworks(
-        savedNetworks: savedNetworks,
-      );
+      final lists = await _readNetworkLists();
 
       emit(
         state.copyWith(
-          savedNetworks: savedNetworks,
-          myNetworks: myNetworks,
-          availableNetworks: availableNetworks,
+          savedNetworks: lists.saved,
+          myNetworks: lists.mine,
+          availableNetworks: lists.available,
         ),
       );
     } catch (e, stackTrace) {
@@ -543,19 +544,13 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         event.ipv6Gateway,
       );
 
-      final savedNetworks = await wirelessRepository.getSavedNetworks();
-      final myNetworks = await wirelessRepository.getMyNetworks(
-        savedNetworks: savedNetworks,
-      );
-      final availableNetworks = await wirelessRepository.getAvailableNetworks(
-        savedNetworks: savedNetworks,
-      );
+      final lists = await _readNetworkLists();
 
       emit(
         state.copyWith(
-          savedNetworks: savedNetworks,
-          myNetworks: myNetworks,
-          availableNetworks: availableNetworks,
+          savedNetworks: lists.saved,
+          myNetworks: lists.mine,
+          availableNetworks: lists.available,
         ),
       );
     } catch (e, stackTrace) {
@@ -576,19 +571,13 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         event.dnsSearchDomains,
       );
 
-      final savedNetworks = await wirelessRepository.getSavedNetworks();
-      final myNetworks = await wirelessRepository.getMyNetworks(
-        savedNetworks: savedNetworks,
-      );
-      final availableNetworks = await wirelessRepository.getAvailableNetworks(
-        savedNetworks: savedNetworks,
-      );
+      final lists = await _readNetworkLists();
 
       emit(
         state.copyWith(
-          savedNetworks: savedNetworks,
-          myNetworks: myNetworks,
-          availableNetworks: availableNetworks,
+          savedNetworks: lists.saved,
+          myNetworks: lists.mine,
+          availableNetworks: lists.available,
         ),
       );
     } catch (e, stackTrace) {
@@ -603,19 +592,13 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
   ) async {
     try {
       await wirelessRepository.forgetNetwork(event.network);
-      final savedNetworks = await wirelessRepository.getSavedNetworks();
-      final myNetworks = await wirelessRepository.getMyNetworks(
-        savedNetworks: savedNetworks,
-      );
-      final availableNetworks = await wirelessRepository.getAvailableNetworks(
-        savedNetworks: savedNetworks,
-      );
+      final lists = await _readNetworkLists();
 
       emit(
         state.copyWith(
-          savedNetworks: savedNetworks,
-          myNetworks: myNetworks,
-          availableNetworks: availableNetworks,
+          savedNetworks: lists.saved,
+          myNetworks: lists.mine,
+          availableNetworks: lists.available,
           connectedNetworkName: state.connectedNetworkName == event.network.name
               ? null
               : state.connectedNetworkName,

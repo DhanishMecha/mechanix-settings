@@ -1,6 +1,5 @@
 import 'package:equatable/equatable.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
-import 'package:mechanix_settings/features/wireless/data/utils/wifi_parser.dart';
 
 class WifiNetwork extends Equatable {
   final String name;
@@ -13,13 +12,8 @@ class WifiNetwork extends Equatable {
   final bool isSecured;
   final WirelessSecurity security;
   final bool isConnected;
-  final bool isConnecting;
-  final bool hasNoInternet;
   final bool autoJoin;
   final bool lowDataMode;
-  final bool limitIpAddressTracking;
-
-  final PrivateAddressType privateAddressType;
 
   final IPv4ConfigType ipConfigType;
   final String ipAddress;
@@ -56,12 +50,8 @@ class WifiNetwork extends Equatable {
     this.isSecured = true,
     this.security = WirelessSecurity.none,
     this.isConnected = false,
-    this.isConnecting = false,
-    this.hasNoInternet = false,
     this.autoJoin = true,
     this.lowDataMode = false,
-    this.limitIpAddressTracking = true,
-    this.privateAddressType = PrivateAddressType.staticAddress,
     this.ipConfigType = IPv4ConfigType.automatic,
     this.ipAddress = "",
     this.subnetMask = "",
@@ -82,10 +72,6 @@ class WifiNetwork extends Equatable {
   WifiSignalType get signalType =>
       WifiSignalType.from(level: signalLevel, secured: isSecured);
 
-  /// Signal strength in dBm calculated from [rawSignalStrength] percentage.
-  /// Formula: dBm = (percentage / 2) - 100
-  int get signalDbm => WifiParser.parseSignalDbm(rawSignalStrength);
-
   WifiNetwork copyWith({
     String? name,
     String? password,
@@ -96,12 +82,8 @@ class WifiNetwork extends Equatable {
     bool? isSecured,
     WirelessSecurity? security,
     bool? isConnected,
-    bool? isConnecting,
-    bool? hasNoInternet,
     bool? autoJoin,
     bool? lowDataMode,
-    bool? limitIpAddressTracking,
-    PrivateAddressType? privateAddressType,
     String? wirelessAddressType,
     IPv4ConfigType? ipConfigType,
     String? ipAddress,
@@ -129,13 +111,8 @@ class WifiNetwork extends Equatable {
       isSecured: isSecured ?? this.isSecured,
       security: security ?? this.security,
       isConnected: isConnected ?? this.isConnected,
-      isConnecting: isConnecting ?? this.isConnecting,
-      hasNoInternet: hasNoInternet ?? this.hasNoInternet,
       autoJoin: autoJoin ?? this.autoJoin,
       lowDataMode: lowDataMode ?? this.lowDataMode,
-      limitIpAddressTracking:
-          limitIpAddressTracking ?? this.limitIpAddressTracking,
-      privateAddressType: privateAddressType ?? this.privateAddressType,
       ipConfigType: ipConfigType ?? this.ipConfigType,
       ipAddress: ipAddress ?? this.ipAddress,
       subnetMask: subnetMask ?? this.subnetMask,
@@ -164,12 +141,8 @@ class WifiNetwork extends Equatable {
     isSecured,
     security,
     isConnected,
-    isConnecting,
-    hasNoInternet,
     autoJoin,
     lowDataMode,
-    limitIpAddressTracking,
-    privateAddressType,
     ipConfigType,
     ipAddress,
     subnetMask,

@@ -149,9 +149,6 @@ class IpValidationUtils {
   static bool hasDuplicateDnsAddresses(List<String> dns) =>
       dns.toSet().length != dns.length;
 
-  static bool isValidDnsList(List<String> dns) =>
-      dns.every(isValidDnsAddress) && dns.toSet().length == dns.length;
-
   static bool isValidIPv6(String ip) {
     final addr = InternetAddress.tryParse(ip);
     return addr != null && addr.type == InternetAddressType.IPv6;

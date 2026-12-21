@@ -47,30 +47,6 @@ extension WirelessSecurityX on WirelessSecurity {
   }
 }
 
-enum PrivateAddressType { off, staticAddress, rotating }
-
-extension PrivateAddressTypeX on PrivateAddressType {
-  String label(AppLocalizations l10n) {
-    switch (this) {
-      case PrivateAddressType.off:
-        return l10n.off;
-      case PrivateAddressType.staticAddress:
-        return l10n.staticOption;
-      case PrivateAddressType.rotating:
-        return l10n.rotating;
-    }
-  }
-}
-
-extension PrivateAddressTypeParsing on String {
-  PrivateAddressType toPrivateAddressType() {
-    return PrivateAddressType.values.firstWhere(
-      (e) => e.name == this,
-      orElse: () => PrivateAddressType.off,
-    );
-  }
-}
-
 enum IPv4ConfigType { automatic, manual }
 
 extension IPv4ConfigTypeX on IPv4ConfigType {
@@ -81,15 +57,6 @@ extension IPv4ConfigTypeX on IPv4ConfigType {
       case IPv4ConfigType.manual:
         return l10n.manual;
     }
-  }
-}
-
-extension IPv4ConfigTypeParsing on String {
-  IPv4ConfigType toIPv4ConfigType() {
-    return IPv4ConfigType.values.firstWhere(
-      (e) => e.name == this,
-      orElse: () => IPv4ConfigType.automatic,
-    );
   }
 }
 
@@ -106,15 +73,6 @@ extension IPv6ConfigTypeX on IPv6ConfigType {
   }
 }
 
-extension IPv6ConfigTypeParsing on String {
-  IPv6ConfigType toIPv6ConfigType() {
-    return IPv6ConfigType.values.firstWhere(
-      (e) => e.name == this,
-      orElse: () => IPv6ConfigType.automatic,
-    );
-  }
-}
-
 enum DNSConfigType { automatic, manual }
 
 extension DNSConfigTypeX on DNSConfigType {
@@ -125,15 +83,6 @@ extension DNSConfigTypeX on DNSConfigType {
       case DNSConfigType.manual:
         return l10n.manual;
     }
-  }
-}
-
-extension DNSConfigTypeParsing on String {
-  DNSConfigType toDNSConfigType() {
-    return DNSConfigType.values.firstWhere(
-      (e) => e.name == this,
-      orElse: () => DNSConfigType.automatic,
-    );
   }
 }
 
@@ -198,17 +147,4 @@ extension WifiSignalTypeIcon on WifiSignalType {
   }
 }
 
-enum WirelessErrorType { connectionFailed, addNetworkFailed, unknown }
-
-enum WifiConnectionStatus {
-  disconnected,
-  connecting,
-  authenticating,
-  connected,
-  connectedNoInternet,
-  disconnecting,
-  failed,
-  timeout,
-  networkNotFound,
-  deviceUnavailable,
-}
+enum WirelessErrorType { connectionFailed, addNetworkFailed }

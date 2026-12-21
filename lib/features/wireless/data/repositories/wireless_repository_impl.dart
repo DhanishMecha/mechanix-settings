@@ -5,9 +5,7 @@ import 'package:collection/collection.dart';
 import 'package:dbus/dbus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mechanix_settings/core/utils/app_logger.dart';
-import 'package:mechanix_settings/features/wireless/data/models/access_points.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
-import 'package:mechanix_settings/features/wireless/data/models/saved_networks.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:mechanix_settings/features/wireless/data/utils/network_connection_builder.dart';
 import 'package:mechanix_settings/features/wireless/data/utils/network_manager_utils.dart';
@@ -231,7 +229,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
   @override
   Future<List<WifiNetwork>> getAvailableNetworks({
     bool requestScan = true,
-    List<WifiNetwork>? savedNetworks,
+    required List<WifiNetwork> savedNetworks,
   }) async {
     if (!_connected) return [];
     try {
@@ -262,30 +260,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
       final scannedAps = wifiDevice.wireless?.accessPoints ?? [];
       final List<WifiNetwork> available = [];
 
-      final savedSsids = savedNetworks != null
-          ? savedNetworks.map((n) => n.name).toSet()
-          : <String>{};
-
-      if (savedNetworks == null) {
-        final connections = _client.settings.connections;
-        for (var cn in connections) {
-          if (!cn.unsaved) {
-            final settings = await cn.getSettings();
-            final wirelessSettings = settings['802-11-wireless'];
-            if (wirelessSettings != null) {
-              final ssidVal = wirelessSettings['ssid'];
-              if (ssidVal != null && ssidVal is DBusArray) {
-                final ssidBytes = ssidVal.children
-                    .whereType<DBusByte>()
-                    .map((e) => e.value)
-                    .toList();
-                final ssid = utf8.decode(ssidBytes, allowMalformed: true);
-                savedSsids.add(ssid);
-              }
-            }
-          }
-        }
-      }
+      final savedSsids = savedNetworks.map((n) => n.name).toSet();
 
       final seenSsids = <String>{};
       for (var ap in scannedAps) {
@@ -857,7 +832,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
       ap: ap,
       connection: connection,
       isSecured: isSecured,
-      wifiDevice: wifiDevice,
     );
 
     final ipSettings = WifiParser.parseIPv4Settings(settings);
@@ -942,7 +916,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
       frequency: ap?.frequency ?? 0,
       isSecured: isSecured,
       isConnected: isConnected,
-      isConnecting: false,
       autoJoin: autoJoin,
       lowDataMode: lowDataMode,
       ipConfigType: ipConfigType,
@@ -1060,66 +1033,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
     return null;
   }
 
-  /// Retrives connection settings based on the access point SSID.
-  @override
-  Future<NetworkManagerSettingsConnection?> getAccessPointConnectionSettings(
-    NetworkManagerDevice device,
-    NetworkManagerAccessPoint accessPoint,
-  ) async {
-    var ssid = utf8.decode(accessPoint.ssid, allowMalformed: true);
-
-    var settings = await Future.wait(
-      device.availableConnections.map(
-        (e) async => {'settings': await e.getSettings(), 'connection': e},
-      ),
-    );
-    NetworkManagerSettingsConnection? accessPointSettings;
-    for (var element in settings) {
-      var s = element['settings'] as dynamic;
-      if (s != null) {
-        var connection = s['connection'] as Map<String, DBusValue>?;
-        if (connection != null) {
-          var id = connection['id'];
-          if (id != null) {
-            if (id.toNative() == ssid) {
-              accessPointSettings =
-                  element['connection'] as NetworkManagerSettingsConnection;
-              break;
-            }
-          }
-        }
-      }
-    }
-    return accessPointSettings;
-  }
-
-  /// Retrieves the saved Wi-Fi password (PSK) for a specific device and access point.
-  @override
-  Future<String?> getSavedWifiPsk(
-    NetworkManagerDevice device,
-    NetworkManagerAccessPoint accessPoint,
-  ) async {
-    var settingsConnection = await getAccessPointConnectionSettings(
-      device,
-      accessPoint,
-    );
-    if (settingsConnection != null) {
-      var secrets = await settingsConnection.getSecrets(
-        '802-11-wireless-security',
-      );
-      if (secrets.isNotEmpty) {
-        var security = secrets['802-11-wireless-security'];
-        if (security != null) {
-          var psk = security['psk'] ?? security['wep-key0'];
-          if (psk != null) {
-            return psk.toNative();
-          }
-        }
-      }
-    }
-    return null;
-  }
-
   @override
   Stream<List<String>> getWifiEventsStream() {
     if (!_connected) return const Stream.empty();
@@ -1142,129 +1055,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
     return wifiDevice.propertiesChanged;
   }
 
-  /// Refreshes and returns the active and available access points.
-  @override
-  Future<({AccessPoints? active, List<AccessPoints> available})>
-  availableAccessPoints({bool requestScan = true}) async {
-    try {
-      final wifiDevice = getWifiDevice();
-      if (wifiDevice == null ||
-          wifiDevice.state == NetworkManagerDeviceState.unavailable) {
-        AppLogger.e('No WiFi device found');
-        return (active: null, available: <AccessPoints>[]);
-      }
-
-      if (requestScan && wifiDevice.wireless != null) {
-        try {
-          await wifiDevice.wireless!.requestScan();
-        } catch (e, stack) {
-          AppLogger.e('Failed to request Wi-Fi scan.', error: e, stack: stack);
-        }
-      }
-
-      final allSavedNetworks = await getSavedWirelessNetworks();
-      final List<AccessPoints> accessPoints = [];
-      final seenSsids = <String>{};
-      final activeAccessPoint = wifiDevice.wireless?.activeAccessPoint;
-      final nmAccessPoints = wifiDevice.wireless?.accessPoints ?? [];
-      AccessPoints? connectedAccessPoint;
-
-      final ip4Config = wifiDevice.ip4Config;
-      final ip6Config = wifiDevice.ip6Config;
-
-      for (final nmAccessPoint in nmAccessPoints) {
-        final ssid = utf8.decode(nmAccessPoint.ssid, allowMalformed: true);
-
-        if (ssid.isNotEmpty && !seenSsids.contains(ssid)) {
-          seenSsids.add(ssid);
-          final isActive =
-              listEquals(activeAccessPoint?.ssid, nmAccessPoint.ssid) &&
-              wifiDevice.state == NetworkManagerDeviceState.activated;
-          final isSaved = allSavedNetworks.any((sn) => sn.ssid == ssid);
-          final isSecure =
-              nmAccessPoint.wpaFlags.isNotEmpty ||
-              nmAccessPoint.rsnFlags.isNotEmpty;
-
-          if (isActive) {
-            connectedAccessPoint = AccessPoints(
-              isActive: isActive,
-              isSaved: isSaved,
-              isSecure: isSecure,
-              nmAccessPoint: nmAccessPoint,
-              ip4Config: ip4Config,
-              ip6Config: ip6Config,
-            );
-          } else {
-            final accessPoint = AccessPoints(
-              nmAccessPoint: nmAccessPoint,
-              isActive: isActive,
-              isSaved: isSaved,
-              isSecure: isSecure,
-              ip4Config: ip4Config,
-              ip6Config: ip6Config,
-            );
-            accessPoints.add(accessPoint);
-          }
-        }
-      }
-      return (active: connectedAccessPoint, available: accessPoints);
-    } catch (e) {
-      AppLogger.e('Error in availableAccessPoints: $e');
-      return (active: null, available: <AccessPoints>[]);
-    }
-  }
-
-  /// Retrieves SavedWirelessNetwork model representations of stored profiles.
-  @override
-  Future<List<SavedWirelessNetwork>> getSavedWirelessNetworks() async {
-    if (!_connected) return [];
-    try {
-      final connections = _client.settings.connections;
-      final List<SavedWirelessNetwork> savedNetworks = [];
-      final seenBssids = <String>{};
-
-      for (var cn in connections) {
-        if (!cn.unsaved) {
-          final connectionSettings = await cn.getSettings();
-          final flatSettings = NetworkManagerUtils.flattenConnectionSettings(
-            connectionSettings,
-          );
-          final String bssid =
-              connectionSettings["802-11-wireless"]?["seen-bssids"]
-                  ?.toString() ??
-              '';
-
-          if (!seenBssids.contains(bssid)) {
-            seenBssids.add(bssid);
-
-            final macAddress =
-                flatSettings["802-11-wireless.seen-bssids"].toString() == 'null'
-                ? ''
-                : flatSettings["802-11-wireless.seen-bssids"].toString();
-
-            final savedSsid =
-                flatSettings["802-11-wireless.ssid"]?.toString() ??
-                flatSettings["connection.id"]?.toString();
-
-            final savedNetwork = SavedWirelessNetwork(
-              ssid: savedSsid,
-              macAddress: macAddress.replaceAll(RegExp(r'[\[\]]'), ''),
-              security: flatSettings["802-11-wireless-security.key-mgmt"]
-                  ?.toString(),
-              ipv4Method: flatSettings["ipv4.method"]?.toString(),
-              autoConnect: flatSettings["connection.autoconnect"] as bool?,
-            );
-            savedNetworks.add(savedNetwork);
-          }
-        }
-      }
-      return savedNetworks;
-    } catch (e) {
-      AppLogger.e('Error in getSavedWirelessNetworks: $e');
-      return [];
-    }
-  }
-
   @override
   NetworkManagerDeviceState? getWifiDeviceState() {
     final device = getWifiDevice();
@@ -1273,11 +1063,11 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
   @override
   Future<List<WifiNetwork>> getMyNetworks({
-    List<WifiNetwork>? savedNetworks,
+    required List<WifiNetwork> savedNetworks,
   }) async {
     if (!_connected) return [];
 
-    final saved = savedNetworks ?? await getSavedNetworks();
+    final saved = savedNetworks;
     final wifiDevice = getWifiDevice();
 
     if (wifiDevice == null) {
@@ -1355,7 +1145,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
     required bool isSecured,
     NetworkManagerAccessPoint? ap,
     NetworkManagerSettingsConnection? connection,
-    NetworkManagerDevice? wifiDevice,
   }) async {
     if (!isSecured) {
       return "";
@@ -1363,8 +1152,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
     // Networks that are not saved have no stored secret. Without this check
     // every secured access point in range would trigger a GetSettings call on
-    // every saved profile (_findExistingConnection) plus another pass over the
-    // device's available connections (getSavedWifiPsk) on each reload.
+    // every saved profile (_findExistingConnection) on each reload.
     if (connection == null && _isKnownUnsaved(name)) {
       return "";
     }
@@ -1386,14 +1174,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
       }
     } catch (e, stack) {
       AppLogger.e('Failed to retrieve PSK for "$name"', error: e, stack: stack);
-    }
-
-    try {
-      if (ap != null && wifiDevice != null) {
-        return await getSavedWifiPsk(wifiDevice, ap) ?? "";
-      }
-    } catch (e) {
-      AppLogger.e('Failed to get saved PSK', error: e);
     }
 
     return "";
