@@ -11,7 +11,6 @@ import 'package:mechanix_settings/features/wireless/presentation/screens/add_net
 import 'package:mechanix_settings/features/wireless/presentation/screens/manage_network.dart';
 import 'package:mechanix_settings/features/wireless/presentation/screens/network_detail.dart';
 import 'package:mechanix_settings/features/wireless/presentation/widgets/network_list_item.dart';
-import 'package:mechanix_settings/features/wireless/presentation/widgets/wireless_password.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
@@ -20,37 +19,16 @@ class WirelessBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocListener(
-      listeners: [
-        BlocListener<WirelessBloc, WirelessState>(
-          listenWhen: (previous, current) =>
-              !previous.isCaptivePortal &&
-              current.isCaptivePortal &&
-              current.connectedNetworkName != null,
-          listener: (context, state) {
-            // Open the captive portal once after successfully connecting to a
-            // network.
-            context.read<WirelessBloc>().add(const OpenCaptivePortal());
-          },
-        ),
-        BlocListener<WirelessBloc, WirelessState>(
-          listenWhen: (previous, current) =>
-              current.error?.type == WirelessErrorType.passwordRequired &&
-              previous.error != current.error,
-          listener: (context, state) {
-            // The repository found that the saved credentials cannot be used
-            // (e.g. the access point's security changed): ask for a password.
-            final data = state.error!.data ?? const {};
-            final name = data['networkName'] as String?;
-            if (name == null) return;
-
-            final security =
-                data['security'] as WirelessSecurity? ??
-                state.findNetwork(name).effectiveSecurity;
-            _askPasswordAndConnect(context, name, security);
-          },
-        ),
-      ],
+    return BlocListener<WirelessBloc, WirelessState>(
+      listenWhen: (previous, current) =>
+          !previous.isCaptivePortal &&
+          current.isCaptivePortal &&
+          current.connectedNetworkName != null,
+      listener: (context, state) {
+        // Open the captive portal once after successfully connecting to a
+        // network.
+        context.read<WirelessBloc>().add(const OpenCaptivePortal());
+      },
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(
           dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse},
@@ -68,10 +46,9 @@ class WirelessBody extends StatelessWidget {
 
 /// Connects to the listed network named [name].
 ///
-/// Rows only keep the name and signal icon (see [_NetworkRow]), so the full
-/// network is looked up in the current state at tap time. This also means the
-/// latest security information is used, not the one from the last rebuild.
-void _connectToNetwork(BuildContext context, String name) async {
+/// No password is asked for here: when NetworkManager needs one, it asks the
+/// secret agent, which shows the password dialog.
+void _connectToNetwork(BuildContext context, String name) {
   final bloc = context.read<WirelessBloc>();
   final state = bloc.state;
 
@@ -79,61 +56,15 @@ void _connectToNetwork(BuildContext context, String name) async {
     return;
   }
 
-  final saved = state.myNetworks.where((n) => n.name == name).firstOrNull;
-  final network =
-      saved ?? state.availableNetworks.where((n) => n.name == name).firstOrNull;
-  if (network == null) {
+  final isListed =
+      state.myNetworks.any((n) => n.name == name) ||
+      state.availableNetworks.any((n) => n.name == name);
+  if (!isListed) {
     // The network disappeared from the lists since the row was built.
     return;
   }
 
-  if (network.isSecured) {
-    // Saved network with unchanged security → reuse the saved credentials.
-    // If the access point's security changed (e.g. open → WPA), the saved
-    // profile cannot authenticate, so ask for a new password instead.
-    if (saved != null && !saved.hasSecurityChanged) {
-      bloc.add(ConnectToNetworkEvent(network.name, null));
-      return;
-    }
-
-    // New network, or saved network whose security changed → password sheet.
-    await _askPasswordAndConnect(
-      context,
-      network.name,
-      (saved ?? network).effectiveSecurity,
-    );
-  } else {
-    // Open network → connect directly.
-    bloc.add(ConnectToNetworkEvent(network.name, null));
-  }
-}
-
-/// Shows the password sheet for [networkName] and connects with the entered
-/// password. Does nothing if the sheet is dismissed.
-Future<void> _askPasswordAndConnect(
-  BuildContext context,
-  String networkName,
-  WirelessSecurity security,
-) async {
-  final bloc = context.read<WirelessBloc>();
-  final l10n = AppLocalizations.of(context)!;
-
-  final passwordResult = await showPasswordBottomSheet(
-    context,
-    networkName,
-    security: security.label(l10n),
-    securityType: security,
-  );
-
-  if (passwordResult != null && context.mounted) {
-    bloc.add(
-      ConnectToNetworkEvent(
-        networkName,
-        passwordResult.password,
-        autoConnect: passwordResult.connectAutomatically,
-      ),
-    );
-  }
+  bloc.add(ConnectToNetworkEvent(name));
 }
 
 class _WirelessToggle extends StatelessWidget {

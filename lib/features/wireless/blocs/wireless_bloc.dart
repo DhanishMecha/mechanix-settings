@@ -6,7 +6,6 @@ import 'package:mechanix_settings/core/utils/app_logger.dart';
 import 'package:mechanix_settings/features/wireless/blocs/wireless_event.dart';
 import 'package:mechanix_settings/features/wireless/blocs/wireless_state.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
-import 'package:mechanix_settings/features/wireless/data/models/wireless_exceptions.dart';
 import 'package:mechanix_settings/features/wireless/data/repositories/wireless_repository.dart';
 import 'package:nm/nm.dart';
 
@@ -406,24 +405,7 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       _connectionInProgress = true;
       emit(state.copyWith(connectingNetworkName: event.name, error: null));
 
-      await wirelessRepository.connectToNetwork(
-        event.name,
-        event.password,
-        autoConnect: event.autoConnect,
-      );
-    } on WifiPasswordRequiredException catch (e) {
-      _connectionInProgress = false;
-      AppLogger.i('Password required to join "${e.networkName}".');
-      emit(
-        state.copyWith(
-          connectingNetworkName: null,
-          error: WirelessFailure(
-            type: WirelessErrorType.passwordRequired,
-            message: e.toString(),
-            data: {'networkName': e.networkName, 'security': e.security},
-          ),
-        ),
-      );
+      await wirelessRepository.connectToNetwork(event.name);
     } catch (e, stackTrace) {
       _connectionInProgress = false;
       emit(

@@ -9,7 +9,6 @@ import 'package:mechanix_settings/features/wireless/data/models/access_points.da
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
 import 'package:mechanix_settings/features/wireless/data/models/saved_networks.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
-import 'package:mechanix_settings/features/wireless/data/models/wireless_exceptions.dart';
 import 'package:mechanix_settings/features/wireless/data/utils/network_connection_builder.dart';
 import 'package:mechanix_settings/features/wireless/data/utils/network_manager_utils.dart';
 import 'package:mechanix_settings/features/wireless/data/utils/wifi_parser.dart';
@@ -307,12 +306,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
   }
 
   /// Connects to a wireless network.
+  ///
+  /// No password is sent: when one is needed (a new network, no stored
+  /// secret, a wrong one, or changed security), NetworkManager asks the
+  /// secret agent, which shows the password dialog.
   @override
-  Future<void> connectToNetwork(
-    String name,
-    String? password, {
-    bool autoConnect = true,
-  }) async {
+  Future<void> connectToNetwork(String name) async {
     if (!_connected) return;
     final wifiDevice = getWifiDevice();
     if (wifiDevice == null ||
@@ -331,54 +330,33 @@ class WirelessRepositoryImpl implements WirelessRepository {
       ssid: name,
     );
 
-    final hasPassword = password != null && password.isNotEmpty;
-    final apSecured =
-        ap != null && (ap.wpaFlags.isNotEmpty || ap.rsnFlags.isNotEmpty);
-    final currentKeyMgmt = apSecured
-        ? NetworkManagerUtils.keyMgmtFromAccessPoint(ap)
-        : null;
-
     if (existingConnection != null) {
-      final settings = await existingConnection.getSettings();
-
-      final savedKeyMgmt =
-          (settings['802-11-wireless-security']?['key-mgmt'] ??
-                  settings['wireless-security']?['key-mgmt'])
-              ?.toNative()
-              ?.toString();
-
       // Out of range (or hidden): trust the saved profile's security.
-      final targetKeyMgmt = ap != null ? currentKeyMgmt : savedKeyMgmt;
-      final securityChanged = ap != null && savedKeyMgmt != currentKeyMgmt;
+      if (ap != null) {
+        final settings = await existingConnection.getSettings();
 
-      if (securityChanged && targetKeyMgmt != null && !hasPassword) {
-        // The saved credentials cannot work with the new security. Ask the
-        // user instead of replacing the profile with an empty password.
-        AppLogger.i(
-          'Security of "$name" changed ($savedKeyMgmt → $targetKeyMgmt). '
-          'Password required.',
-        );
-        throw WifiPasswordRequiredException(
-          networkName: name,
-          security: _securityFromKeyMgmt(targetKeyMgmt),
-        );
-      }
+        final savedKeyMgmt =
+            (settings['802-11-wireless-security']?['key-mgmt'] ??
+                    settings['wireless-security']?['key-mgmt'])
+                ?.toNative()
+                ?.toString();
+        final apSecured = ap.wpaFlags.isNotEmpty || ap.rsnFlags.isNotEmpty;
+        final currentKeyMgmt = apSecured
+            ? NetworkManagerUtils.keyMgmtFromAccessPoint(ap)
+            : null;
 
-      if (securityChanged || hasPassword) {
-        // Update the existing profile in place so IP/DNS customisations and
-        // the autoconnect choice are kept.
-        AppLogger.i(
-          'Updating security of "$name" ($savedKeyMgmt → $targetKeyMgmt).',
-        );
-        await existingConnection.update(
-          _withSecurity(settings, targetKeyMgmt, password),
-        );
-      } else if (targetKeyMgmt != null &&
-          await _isSecretMissing(existingConnection, settings)) {
-        throw WifiPasswordRequiredException(
-          networkName: name,
-          security: _securityFromKeyMgmt(targetKeyMgmt),
-        );
+        if (savedKeyMgmt != currentKeyMgmt) {
+          // The saved security cannot work with the access point any more.
+          // Update the profile in place so IP/DNS customisations and the
+          // autoconnect choice are kept. The secret is left out, so
+          // NetworkManager asks the secret agent for the new one.
+          AppLogger.i(
+            'Updating security of "$name" ($savedKeyMgmt → $currentKeyMgmt).',
+          );
+          await existingConnection.update(
+            _withSecurity(settings, currentKeyMgmt),
+          );
+        }
       }
 
       await _client.activateConnection(
@@ -389,70 +367,26 @@ class WirelessRepositoryImpl implements WirelessRepository {
     }
 
     if (ap != null) {
-      if (currentKeyMgmt != null) {
-        if (!hasPassword) {
-          throw WifiPasswordRequiredException(
-            networkName: name,
-            security: _securityFromKeyMgmt(currentKeyMgmt),
-          );
-        }
-
-        final connection = <String, Map<String, DBusValue>>{
-          'connection': {
-            'id': DBusString(name),
-            'type': const DBusString('802-11-wireless'),
-            'autoconnect': DBusBoolean(autoConnect),
-          },
-          '802-11-wireless': {
-            'ssid': DBusArray(
-              DBusSignature.byte,
-              utf8.encode(name).map((b) => DBusByte(b)).toList(),
-            ),
-            'mode': const DBusString('infrastructure'),
-          },
-          '802-11-wireless-security': _securitySettings(
-            currentKeyMgmt,
-            password,
-          ),
-          'ipv4': {'method': const DBusString('auto')},
-          'ipv6': {'method': const DBusString('auto')},
-        };
-
-        await _client.addAndActivateConnection(
-          device: wifiDevice,
-          accessPoint: ap,
-          connection: connection,
-        );
-      } else {
-        await _client.addAndActivateConnection(
-          device: wifiDevice,
-          accessPoint: ap,
-        );
-      }
+      // NetworkManager fills in the security from the access point and asks
+      // the secret agent for the password.
+      await _client.addAndActivateConnection(
+        device: wifiDevice,
+        accessPoint: ap,
+      );
     }
   }
 
-  /// `802-11-wireless-security` settings for [keyMgmt] with [password].
-  static Map<String, DBusValue> _securitySettings(
-    String keyMgmt,
-    String password,
-  ) {
+  /// `802-11-wireless-security` settings for [keyMgmt], without a secret.
+  /// Flags 0 = NetworkManager stores the secret the agent returns.
+  static Map<String, DBusValue> _securitySettings(String keyMgmt) {
     if (keyMgmt == 'none') {
       // WEP: the key goes in wep-key0, not psk.
       return {
         'key-mgmt': const DBusString('none'),
-        'wep-key0': DBusString(password),
-        'wep-key-type': const DBusUint32(1),
-        // 0 = stored by NetworkManager itself, so no secret agent (GNOME
-        // dialog) is asked for it on later connections.
         'wep-key-flags': const DBusUint32(0),
       };
     }
-    return {
-      'key-mgmt': DBusString(keyMgmt),
-      'psk': DBusString(password),
-      'psk-flags': const DBusUint32(0),
-    };
+    return {'key-mgmt': DBusString(keyMgmt), 'psk-flags': const DBusUint32(0)};
   }
 
   /// Copy of [settings] with its security replaced for [keyMgmt]
@@ -460,7 +394,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
   static Map<String, Map<String, DBusValue>> _withSecurity(
     Map<String, Map<String, DBusValue>> settings,
     String? keyMgmt,
-    String? password,
   ) {
     final updated = Map<String, Map<String, DBusValue>>.from(settings)
       ..remove('802-11-wireless-security')
@@ -471,59 +404,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
     )..remove('security');
 
     if (keyMgmt != null) {
-      updated['802-11-wireless-security'] = _securitySettings(
-        keyMgmt,
-        password ?? '',
-      );
+      updated['802-11-wireless-security'] = _securitySettings(keyMgmt);
     }
     updated['802-11-wireless'] = wireless;
     return updated;
-  }
-
-  /// Whether a secured saved profile has no secret NetworkManager can use.
-  ///
-  /// When the secret is missing, activating the profile makes NetworkManager
-  /// ask a registered secret agent (e.g. the GNOME password dialog). Checking
-  /// first lets the app show its own password sheet instead.
-  ///
-  /// Agent-owned secrets are checked too: `GetSecrets` returns them when the
-  /// owning agent runs in this session and has them; otherwise the agent
-  /// would prompt, so they count as missing. A D-Bus error falls back to a
-  /// normal activation.
-  Future<bool> _isSecretMissing(
-    NetworkManagerSettingsConnection connection,
-    Map<String, Map<String, DBusValue>> settings,
-  ) async {
-    try {
-      final security = settings['802-11-wireless-security'];
-      final flagsValue = (security?['psk-flags'] ?? security?['wep-key-flags'])
-          ?.toNative();
-      final flags = flagsValue is int ? flagsValue : 0;
-
-      const notSaved = 0x2;
-      if (flags & notSaved != 0) return true;
-
-      final secrets = await connection.getSecrets('802-11-wireless-security');
-      final section = secrets['802-11-wireless-security'];
-      final secret = (section?['psk'] ?? section?['wep-key0'])?.toNative();
-      return secret == null || secret.toString().isEmpty;
-    } catch (e) {
-      AppLogger.e('Could not read stored secret: $e');
-      return false;
-    }
-  }
-
-  static WirelessSecurity _securityFromKeyMgmt(String keyMgmt) {
-    switch (keyMgmt) {
-      case 'sae':
-        return WirelessSecurity.wpa3Personal;
-      case 'wpa-psk':
-        return WirelessSecurity.wpaWpa2Personal;
-      case 'owe':
-        return WirelessSecurity.enhancedOpen;
-      default:
-        return WirelessSecurity.wep;
-    }
   }
 
   /// Creates and immediately activates a hidden Wi-Fi network profile.
@@ -1052,8 +936,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
       name: name,
       password: password,
       security: security,
-      savedSecurity: WifiParser.parseSavedSecurity(settings),
-      scannedSecurity: WifiParser.parseScannedSecurity(ap),
       signalLevel: signalLevel,
       rawSignalStrength: ap?.strength ?? 0,
       speedMbps: speedMbps,

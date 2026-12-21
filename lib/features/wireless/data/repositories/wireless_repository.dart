@@ -24,11 +24,7 @@ abstract class WirelessRepository {
     List<WifiNetwork>? savedNetworks,
   });
 
-  Future<void> connectToNetwork(
-    String name,
-    String? password, {
-    bool autoConnect = true,
-  });
+  Future<void> connectToNetwork(String name);
   Future<void> addNetwork(
     String name,
     WirelessSecurity security, {

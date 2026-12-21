@@ -4,7 +4,6 @@ import 'package:dbus/dbus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
-import 'package:mechanix_settings/features/wireless/data/models/wireless_exceptions.dart';
 import 'package:mechanix_settings/features/wireless/data/repositories/wireless_repository_impl.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nm/nm.dart';
@@ -487,7 +486,7 @@ void main() {
       ),
     ).thenAnswer((_) async => MockNetworkManagerActiveConnection());
 
-    await repository.connectToNetwork('Office', null);
+    await repository.connectToNetwork('Office');
 
     verify(
       () => mockClient.activateConnection(
@@ -562,72 +561,35 @@ void main() {
     const pskFlag = NetworkManagerWifiAccessPointSecurityFlag.keyManagementPsk;
     const wpaPsk = {'key-mgmt': DBusString('wpa-psk')};
 
-    test(
-      'saved open network that now uses WPA requires a password and is '
-      'left untouched',
-      () async {
-        final cafeAp = ap('Cafe', rsn: [pskFlag]);
-        final connection = profile('Cafe');
-        when(() => mockWireless.accessPoints).thenReturn([cafeAp]);
-        when(() => mockSettings.connections).thenReturn([connection]);
-        stubActivate(connection);
+    test('saved open network that now uses WPA is updated in place without a '
+        'password, so NetworkManager asks the secret agent', () async {
+      final cafeAp = ap('Cafe', rsn: [pskFlag]);
+      final connection = profile('Cafe');
+      when(() => mockWireless.accessPoints).thenReturn([cafeAp]);
+      when(() => mockSettings.connections).thenReturn([connection]);
+      stubActivate(connection);
 
-        await expectLater(
-          repository.connectToNetwork('Cafe', null),
-          throwsA(
-            isA<WifiPasswordRequiredException>()
-                .having((e) => e.networkName, 'networkName', 'Cafe')
-                .having(
-                  (e) => e.security,
-                  'security',
-                  WirelessSecurity.wpaWpa2Personal,
-                ),
-          ),
-        );
+      await repository.connectToNetwork('Cafe');
 
-        verifyNever(() => connection.delete());
-        verifyNever(() => connection.update(any()));
-        verifyNever(
-          () => mockClient.activateConnection(
-            connection: connection,
-            device: mockWifiDevice,
-            accessPoint: any(named: 'accessPoint'),
-          ),
-        );
-      },
-    );
+      final updated =
+          verify(() => connection.update(captureAny())).captured.single
+              as Map<String, Map<String, DBusValue>>;
+      expect(updated['802-11-wireless-security'], {
+        'key-mgmt': const DBusString('wpa-psk'),
+        'psk-flags': const DBusUint32(0),
+      });
+      // IP configuration is preserved.
+      expect(updated['ipv4']!['method'], const DBusString('manual'));
 
-    test(
-      'saved open network that now uses WPA is updated in place with the '
-      'new password',
-      () async {
-        final cafeAp = ap('Cafe', rsn: [pskFlag]);
-        final connection = profile('Cafe');
-        when(() => mockWireless.accessPoints).thenReturn([cafeAp]);
-        when(() => mockSettings.connections).thenReturn([connection]);
-        stubActivate(connection);
-
-        await repository.connectToNetwork('Cafe', 'newpass123');
-
-        final updated =
-            verify(() => connection.update(captureAny())).captured.single
-                as Map<String, Map<String, DBusValue>>;
-        final security = updated['802-11-wireless-security']!;
-        expect(security['key-mgmt'], const DBusString('wpa-psk'));
-        expect(security['psk'], const DBusString('newpass123'));
-        // IP configuration is preserved.
-        expect(updated['ipv4']!['method'], const DBusString('manual'));
-
-        verifyNever(() => connection.delete());
-        verify(
-          () => mockClient.activateConnection(
-            connection: connection,
-            device: mockWifiDevice,
-            accessPoint: any(named: 'accessPoint'),
-          ),
-        ).called(1);
-      },
-    );
+      verifyNever(() => connection.delete());
+      verify(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      ).called(1);
+    });
 
     test('saved WPA network that is now open drops its security', () async {
       final openAp = ap('Cafe');
@@ -636,7 +598,7 @@ void main() {
       when(() => mockSettings.connections).thenReturn([connection]);
       stubActivate(connection);
 
-      await repository.connectToNetwork('Cafe', null);
+      await repository.connectToNetwork('Cafe');
 
       final updated =
           verify(() => connection.update(captureAny())).captured.single
@@ -652,38 +614,18 @@ void main() {
       ).called(1);
     });
 
-    test('saved WPA network without a stored password requires one', () async {
+    test('saved WPA network activates directly, without checking for a stored '
+        'password', () async {
       final homeAp = ap('Home', rsn: [pskFlag]);
       final connection = profile('Home', security: wpaPsk);
-      when(
-        () => connection.getSecrets(any()),
-      ).thenAnswer((_) async => <String, Map<String, DBusValue>>{});
       when(() => mockWireless.accessPoints).thenReturn([homeAp]);
       when(() => mockSettings.connections).thenReturn([connection]);
       stubActivate(connection);
 
-      await expectLater(
-        repository.connectToNetwork('Home', null),
-        throwsA(isA<WifiPasswordRequiredException>()),
-      );
-      verifyNever(() => connection.update(any()));
-    });
-
-    test('saved WPA network with a stored password activates directly', () async {
-      final homeAp = ap('Home', rsn: [pskFlag]);
-      final connection = profile('Home', security: wpaPsk);
-      when(() => connection.getSecrets(any())).thenAnswer(
-        (_) async => {
-          '802-11-wireless-security': {'psk': const DBusString('secret123')},
-        },
-      );
-      when(() => mockWireless.accessPoints).thenReturn([homeAp]);
-      when(() => mockSettings.connections).thenReturn([connection]);
-      stubActivate(connection);
-
-      await repository.connectToNetwork('Home', null);
+      await repository.connectToNetwork('Home');
 
       verifyNever(() => connection.update(any()));
+      verifyNever(() => connection.getSecrets(any()));
       verify(
         () => mockClient.activateConnection(
           connection: connection,
@@ -694,163 +636,27 @@ void main() {
     });
 
     test(
-      'agent-owned secret available in this session activates directly',
+      'new secured network is added from the access point without a password',
       () async {
-        final homeAp = ap('Home', rsn: [pskFlag]);
-        final connection = profile(
-          'Home',
-          security: {
-            'key-mgmt': const DBusString('wpa-psk'),
-            'psk-flags': const DBusUint32(1),
-          },
-        );
-        when(() => connection.getSecrets(any())).thenAnswer(
-          (_) async => {
-            '802-11-wireless-security': {'psk': const DBusString('secret123')},
-          },
-        );
-        when(() => mockWireless.accessPoints).thenReturn([homeAp]);
-        when(() => mockSettings.connections).thenReturn([connection]);
-        stubActivate(connection);
+        final cafeAp = ap('Cafe', rsn: [pskFlag]);
+        when(() => mockWireless.accessPoints).thenReturn([cafeAp]);
+        stubAddAndActivate();
 
-        await repository.connectToNetwork('Home', null);
+        await repository.connectToNetwork('Cafe');
 
-        verify(
-          () => mockClient.activateConnection(
-            connection: connection,
-            device: mockWifiDevice,
-            accessPoint: any(named: 'accessPoint'),
-          ),
-        ).called(1);
+        final connection =
+            verify(
+                  () => mockClient.addAndActivateConnection(
+                    device: mockWifiDevice,
+                    accessPoint: cafeAp,
+                    connection: captureAny(named: 'connection'),
+                  ),
+                ).captured.single
+                as Map<String, Map<String, DBusValue>>;
+        // NetworkManager completes the security from the access point.
+        expect(connection, isEmpty);
       },
     );
-
-    test(
-      'agent-owned secret that is not available asks the app for a password '
-      'instead of activating (which would open the GNOME dialog)',
-      () async {
-        final homeAp = ap('Home', rsn: [pskFlag]);
-        final connection = profile(
-          'Home',
-          security: {
-            'key-mgmt': const DBusString('wpa-psk'),
-            'psk-flags': const DBusUint32(1),
-          },
-        );
-        when(
-          () => connection.getSecrets(any()),
-        ).thenAnswer((_) async => <String, Map<String, DBusValue>>{});
-        when(() => mockWireless.accessPoints).thenReturn([homeAp]);
-        when(() => mockSettings.connections).thenReturn([connection]);
-        stubActivate(connection);
-
-        await expectLater(
-          repository.connectToNetwork('Home', null),
-          throwsA(isA<WifiPasswordRequiredException>()),
-        );
-        verifyNever(
-          () => mockClient.activateConnection(
-            connection: connection,
-            device: mockWifiDevice,
-            accessPoint: any(named: 'accessPoint'),
-          ),
-        );
-      },
-    );
-
-    test('entered password is stored by NetworkManager, not an agent', () async {
-      final homeAp = ap('Home', rsn: [pskFlag]);
-      final connection = profile(
-        'Home',
-        security: {
-          'key-mgmt': const DBusString('wpa-psk'),
-          'psk-flags': const DBusUint32(1),
-        },
-      );
-      when(() => mockWireless.accessPoints).thenReturn([homeAp]);
-      when(() => mockSettings.connections).thenReturn([connection]);
-      stubActivate(connection);
-
-      await repository.connectToNetwork('Home', 'newpass123');
-
-      final updated =
-          verify(() => connection.update(captureAny())).captured.single
-              as Map<String, Map<String, DBusValue>>;
-      expect(updated['802-11-wireless-security'], {
-        'key-mgmt': const DBusString('wpa-psk'),
-        'psk': const DBusString('newpass123'),
-        'psk-flags': const DBusUint32(0),
-      });
-    });
-
-    test('new secured network without a password requires one', () async {
-      // Build the mock first: calling when() inside thenReturn() is not
-      // allowed by mocktail.
-      final cafeAp = ap('Cafe', rsn: [pskFlag]);
-      when(() => mockWireless.accessPoints).thenReturn([cafeAp]);
-      stubAddAndActivate();
-
-      await expectLater(
-        repository.connectToNetwork('Cafe', null),
-        throwsA(isA<WifiPasswordRequiredException>()),
-      );
-      verifyNever(
-        () => mockClient.addAndActivateConnection(
-          device: mockWifiDevice,
-          accessPoint: any(named: 'accessPoint'),
-          connection: any(named: 'connection'),
-        ),
-      );
-    });
-
-    test('new WPA network is created with the password', () async {
-      final cafeAp = ap('Cafe', rsn: [pskFlag]);
-      when(() => mockWireless.accessPoints).thenReturn([cafeAp]);
-      stubAddAndActivate();
-
-      await repository.connectToNetwork('Cafe', 'password123');
-
-      final connection =
-          verify(
-                () => mockClient.addAndActivateConnection(
-                  device: mockWifiDevice,
-                  accessPoint: cafeAp,
-                  connection: captureAny(named: 'connection'),
-                ),
-              ).captured.single
-              as Map<String, Map<String, DBusValue>>;
-      expect(connection['802-11-wireless-security'], {
-        'key-mgmt': const DBusString('wpa-psk'),
-        'psk': const DBusString('password123'),
-        'psk-flags': const DBusUint32(0),
-      });
-    });
-
-    test('new WEP network stores the key in wep-key0', () async {
-      // Secured AP without PSK/SAE key management maps to WEP.
-      final wepAp = ap(
-        'OldRouter',
-        rsn: [NetworkManagerWifiAccessPointSecurityFlag.pairWep40],
-      );
-      when(() => mockWireless.accessPoints).thenReturn([wepAp]);
-      stubAddAndActivate();
-
-      await repository.connectToNetwork('OldRouter', 'abcde');
-
-      final connection =
-          verify(
-                () => mockClient.addAndActivateConnection(
-                  device: mockWifiDevice,
-                  accessPoint: wepAp,
-                  connection: captureAny(named: 'connection'),
-                ),
-              ).captured.single
-              as Map<String, Map<String, DBusValue>>;
-      final security = connection['802-11-wireless-security']!;
-      expect(security['key-mgmt'], const DBusString('none'));
-      expect(security['wep-key0'], const DBusString('abcde'));
-      expect(security.containsKey('psk'), isFalse);
-    });
   });
 
   test('updateIPSettings updates manual configuration', () async {

@@ -34,16 +34,10 @@ class ScanNetworks extends WirelessEvent {
 
 class ConnectToNetworkEvent extends WirelessEvent {
   final String name;
-  final String? password;
-  final bool autoConnect;
-  const ConnectToNetworkEvent(
-    this.name,
-    this.password, {
-    this.autoConnect = true,
-  });
+  const ConnectToNetworkEvent(this.name);
 
   @override
-  List<Object?> get props => [name, password, autoConnect];
+  List<Object?> get props => [name];
 }
 
 class AddNetworkEvent extends WirelessEvent {

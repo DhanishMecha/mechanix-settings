@@ -118,7 +118,7 @@ void main() {
         () => mockWirelessRepository.setWifiEnabled(any()),
       ).thenAnswer((_) async {});
       when(
-        () => mockWirelessRepository.connectToNetwork(any(), any()),
+        () => mockWirelessRepository.connectToNetwork(any()),
       ).thenAnswer((_) async {});
       when(
         () => mockWirelessRepository.addNetwork(any(), any()),

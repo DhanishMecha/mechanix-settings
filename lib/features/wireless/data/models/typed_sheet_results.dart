@@ -49,16 +49,3 @@ class DNSSettingsResult extends Equatable {
   @override
   List<Object?> get props => [configType, servers, searchDomains];
 }
-
-class WirelessPasswordResult extends Equatable {
-  final String password;
-  final bool connectAutomatically;
-
-  const WirelessPasswordResult({
-    required this.password,
-    this.connectAutomatically = true,
-  });
-
-  @override
-  List<Object?> get props => [password, connectAutomatically];
-}

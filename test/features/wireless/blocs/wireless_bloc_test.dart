@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mechanix_settings/features/wireless/blocs/wireless_bloc.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
-import 'package:mechanix_settings/features/wireless/data/models/wireless_exceptions.dart';
 import 'package:mechanix_settings/features/wireless/data/repositories/wireless_repository.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nm/nm.dart';
@@ -363,12 +362,11 @@ void main() {
         setupDefaultMocks(mockWirelessRepository);
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
-          () => mockWirelessRepository.connectToNetwork(any(), any()),
+          () => mockWirelessRepository.connectToNetwork(any()),
         ).thenAnswer((_) async {});
         return WirelessBloc(wirelessRepository: mockWirelessRepository);
       },
-      act: (bloc) =>
-          bloc.add(const ConnectToNetworkEvent('Test_WiFi', 'password123')),
+      act: (bloc) => bloc.add(const ConnectToNetworkEvent('Test_WiFi')),
       expect: () => [
         isA<WirelessState>().having(
           (s) => s.connectingNetworkName,
@@ -378,10 +376,7 @@ void main() {
       ],
       verify: (_) {
         verify(
-          () => mockWirelessRepository.connectToNetwork(
-            'Test_WiFi',
-            'password123',
-          ),
+          () => mockWirelessRepository.connectToNetwork('Test_WiFi'),
         ).called(1);
       },
     );
@@ -393,13 +388,12 @@ void main() {
         setupDefaultMocks(mockWirelessRepository);
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
-          () => mockWirelessRepository.connectToNetwork(any(), any()),
+          () => mockWirelessRepository.connectToNetwork(any()),
         ).thenThrow(Exception('Failed connection'));
         return WirelessBloc(wirelessRepository: mockWirelessRepository);
       },
       seed: () => const WirelessState(isWirelessOn: true, savedNetworks: []),
-      act: (bloc) =>
-          bloc.add(const ConnectToNetworkEvent('Test_WiFi', 'password123')),
+      act: (bloc) => bloc.add(const ConnectToNetworkEvent('Test_WiFi')),
       expect: () => [
         const WirelessState(
           isWirelessOn: true,
@@ -420,47 +414,13 @@ void main() {
     );
 
     blocTest<WirelessBloc, WirelessState>(
-      'emits passwordRequired (not connectionFailed) when a password is needed',
-      build: () {
-        mockWirelessRepository = MockWirelessRepository();
-        setupDefaultMocks(mockWirelessRepository);
-        stubWirelessActiveDefaults(mockWirelessRepository);
-        when(
-          () => mockWirelessRepository.connectToNetwork(any(), any()),
-        ).thenThrow(
-          const WifiPasswordRequiredException(
-            networkName: 'Cafe',
-            security: WirelessSecurity.wpaWpa2Personal,
-          ),
-        );
-        return WirelessBloc(wirelessRepository: mockWirelessRepository);
-      },
-      seed: () => const WirelessState(isWirelessOn: true),
-      act: (bloc) => bloc.add(const ConnectToNetworkEvent('Cafe', null)),
-      expect: () => [
-        const WirelessState(isWirelessOn: true, connectingNetworkName: 'Cafe'),
-        isA<WirelessState>()
-            .having((s) => s.connectingNetworkName, 'connecting', isNull)
-            .having(
-              (s) => s.error?.type,
-              'error type',
-              WirelessErrorType.passwordRequired,
-            )
-            .having((s) => s.error?.data, 'error data', {
-              'networkName': 'Cafe',
-              'security': WirelessSecurity.wpaWpa2Personal,
-            }),
-      ],
-    );
-
-    blocTest<WirelessBloc, WirelessState>(
       'does not emit error and keeps connectingNetworkName when LoadWireless runs during intermediate connecting state',
       build: () {
         mockWirelessRepository = MockWirelessRepository();
         setupDefaultMocks(mockWirelessRepository);
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
-          () => mockWirelessRepository.connectToNetwork(any(), any()),
+          () => mockWirelessRepository.connectToNetwork(any()),
         ).thenAnswer((_) async {});
         when(
           () => mockWirelessRepository.getWifiDeviceState(),
@@ -468,7 +428,7 @@ void main() {
         return WirelessBloc(wirelessRepository: mockWirelessRepository);
       },
       act: (bloc) async {
-        bloc.add(const ConnectToNetworkEvent('Test_WiFi', 'password123'));
+        bloc.add(const ConnectToNetworkEvent('Test_WiFi'));
         await Future.delayed(Duration.zero);
         bloc.add(const LoadWireless(requestScan: false));
       },
@@ -805,7 +765,7 @@ void main() {
         setupDefaultMocks(mockWirelessRepository);
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
-          () => mockWirelessRepository.connectToNetwork(any(), any()),
+          () => mockWirelessRepository.connectToNetwork(any()),
         ).thenAnswer((_) async {});
         return WirelessBloc(wirelessRepository: mockWirelessRepository);
       },
@@ -815,7 +775,7 @@ void main() {
         connectivityState: NetworkManagerConnectivityState.full,
       ),
       act: (bloc) {
-        bloc.add(const ConnectToNetworkEvent('Wi-Fi B', null));
+        bloc.add(const ConnectToNetworkEvent('Wi-Fi B'));
       },
       expect: () => [
         isA<WirelessState>()
@@ -835,7 +795,7 @@ void main() {
         setupDefaultMocks(mockWirelessRepository);
         stubWirelessActiveDefaults(mockWirelessRepository);
         when(
-          () => mockWirelessRepository.connectToNetwork(any(), any()),
+          () => mockWirelessRepository.connectToNetwork(any()),
         ).thenAnswer((_) async {});
         when(
           () => mockWirelessRepository.getWifiDeviceState(),
