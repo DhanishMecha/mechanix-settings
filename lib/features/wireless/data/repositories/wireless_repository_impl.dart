@@ -539,17 +539,21 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
         await cn.update(updatedSettings);
 
-        try {
-          await _client.deactivateConnection(wifiDevice.activeConnection!);
-        } catch (e, stack) {
-          AppLogger.e(
-            'Failed to deactivate current Wi-Fi connection before applying IP settings.',
-            error: e,
-            stack: stack,
-          );
-        }
+        // Reconnect to apply the change only if this is the current network:
+        // editing another saved network must not switch to it.
+        if (_isActiveOn(wifiDevice, cn)) {
+          try {
+            await _client.deactivateConnection(wifiDevice.activeConnection!);
+          } catch (e, stack) {
+            AppLogger.e(
+              'Failed to deactivate current Wi-Fi connection before applying IP settings.',
+              error: e,
+              stack: stack,
+            );
+          }
 
-        await _client.activateConnection(connection: cn, device: wifiDevice);
+          await _client.activateConnection(connection: cn, device: wifiDevice);
+        }
 
         break;
       }
@@ -619,7 +623,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
         await cn.update(updatedSettings);
 
-        if (wifiDevice.activeConnection != null) {
+        // Reconnect to apply the change only if this is the current network:
+        // editing another saved network must not switch to it.
+        if (_isActiveOn(wifiDevice, cn)) {
           try {
             await _client.deactivateConnection(wifiDevice.activeConnection!);
           } catch (e, stack) {
@@ -629,9 +635,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
               stack: stack,
             );
           }
-        }
 
-        await _client.activateConnection(connection: cn, device: wifiDevice);
+          await _client.activateConnection(connection: cn, device: wifiDevice);
+        }
 
         break;
       }
@@ -704,7 +710,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
                 return;
               }
 
-              if (wifiDevice.activeConnection != null) {
+              // Reconnect to apply the change only if this is the current
+              // network: editing another saved network must not switch to it.
+              if (_isActiveOn(wifiDevice, cn)) {
                 try {
                   await _client.deactivateConnection(
                     wifiDevice.activeConnection!,
@@ -977,6 +985,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
     }
     return servers;
   }
+
+  /// Whether [device] is on [connection] right now.
+  bool _isActiveOn(
+    NetworkManagerDevice device,
+    NetworkManagerSettingsConnection connection,
+  ) => device.activeConnection?.connection == connection;
 
   /// Searches for an existing NetworkManager connection settings profile with matching SSID.
   Future<NetworkManagerSettingsConnection?> _findExistingConnection({

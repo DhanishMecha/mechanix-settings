@@ -712,6 +712,7 @@ void main() {
     final active = MockNetworkManagerActiveConnection();
 
     when(() => mockWifiDevice.activeConnection).thenReturn(active);
+    when(() => active.connection).thenReturn(connection);
 
     when(() => connection.unsaved).thenReturn(false);
 
@@ -746,6 +747,7 @@ void main() {
     );
 
     verify(() => connection.update(any())).called(1);
+    verify(() => mockClient.deactivateConnection(active)).called(1);
   });
 
   test('updateIPv6Settings updates manual configuration', () async {
@@ -753,6 +755,7 @@ void main() {
     final active = MockNetworkManagerActiveConnection();
 
     when(() => mockWifiDevice.activeConnection).thenReturn(active);
+    when(() => active.connection).thenReturn(connection);
 
     when(() => connection.unsaved).thenReturn(false);
 
@@ -787,6 +790,7 @@ void main() {
     );
 
     verify(() => connection.update(any())).called(1);
+    verify(() => mockClient.deactivateConnection(active)).called(1);
   });
 
   test('updateDNSSettings updates DNS', () async {
@@ -794,6 +798,7 @@ void main() {
     final active = MockNetworkManagerActiveConnection();
 
     when(() => mockWifiDevice.activeConnection).thenReturn(active);
+    when(() => active.connection).thenReturn(connection);
 
     when(() => connection.unsaved).thenReturn(false);
 
@@ -828,6 +833,102 @@ void main() {
     );
 
     verify(() => connection.update(any())).called(1);
+    verify(() => mockClient.deactivateConnection(active)).called(1);
+  });
+
+  group('editing a saved network that is not the current one', () {
+    late MockNetworkManagerSettingsConnection connection;
+
+    setUpAll(() {
+      registerFallbackValue(MockNetworkManagerActiveConnection());
+      registerFallbackValue(MockNetworkManagerSettingsConnection());
+      registerFallbackValue(MockNetworkManagerDevice());
+      registerFallbackValue(MockNetworkManagerAccessPoint());
+    });
+
+    setUp(() {
+      connection = MockNetworkManagerSettingsConnection();
+      final current = MockNetworkManagerActiveConnection();
+
+      // The device is on another network.
+      when(() => mockWifiDevice.activeConnection).thenReturn(current);
+      when(
+        () => current.connection,
+      ).thenReturn(MockNetworkManagerSettingsConnection());
+
+      when(() => connection.unsaved).thenReturn(false);
+      when(() => connection.getSettings()).thenAnswer(
+        (_) async => {
+          'connection': {'id': const DBusString('Office')},
+          'ipv4': {},
+          'ipv6': {},
+        },
+      );
+      when(() => connection.update(any())).thenAnswer((_) async {});
+      when(() => mockSettings.connections).thenReturn([connection]);
+    });
+
+    void verifyNoSwitch() {
+      verify(() => connection.update(any())).called(1);
+      verifyNever(() => mockClient.deactivateConnection(any()));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: any(named: 'connection'),
+          device: any(named: 'device'),
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
+    }
+
+    test('updateIPSettings saves without switching networks', () async {
+      await repository.updateIPSettings(
+        const WifiNetwork(name: 'Office'),
+        IPv4ConfigType.manual,
+        '192.168.1.20',
+        '255.255.255.0',
+        '192.168.1.1',
+      );
+
+      verifyNoSwitch();
+    });
+
+    test('updateIPv6Settings saves without switching networks', () async {
+      await repository.updateIPv6Settings(
+        const WifiNetwork(name: 'Office'),
+        IPv6ConfigType.manual,
+        '2001:db8::1',
+        64,
+        '2001:db8::fe',
+      );
+
+      verifyNoSwitch();
+    });
+
+    test('updateDNSSettings saves without switching networks', () async {
+      await repository.updateDNSSettings(
+        const WifiNetwork(name: 'Office'),
+        DNSConfigType.manual,
+        ['8.8.8.8'],
+        ['local'],
+      );
+
+      verifyNoSwitch();
+    });
+
+    test('updateIPSettings saves without connecting when nothing is '
+        'connected', () async {
+      when(() => mockWifiDevice.activeConnection).thenReturn(null);
+
+      await repository.updateIPSettings(
+        const WifiNetwork(name: 'Office'),
+        IPv4ConfigType.manual,
+        '192.168.1.20',
+        '255.255.255.0',
+        '192.168.1.1',
+      );
+
+      verifyNoSwitch();
+    });
   });
 
   group('Captive Portal', () {
