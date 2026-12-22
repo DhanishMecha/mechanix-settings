@@ -30,9 +30,11 @@ void registerWirelessFallbackValues() {
 /// screen under test, so that tests can verify the screen pops itself.
 const kOpenScreenButtonKey = ValueKey('open_screen_under_test');
 
+/// Stored password of [tConnectedNetwork], as `LoadSavedPassword` loads it.
+const tConnectedPassword = 'secretpass';
+
 const tConnectedNetwork = WifiNetwork(
   name: 'OfficeWifi 1',
-  password: 'secretpass',
   isConnected: true,
   isSecured: true,
   signalLevel: 3,
@@ -47,7 +49,6 @@ const tConnectedNetwork = WifiNetwork(
 
 const tSavedNetwork = WifiNetwork(
   name: 'OfficeWifi 2',
-  password: 'anotherpass',
   isConnected: false,
   isSecured: true,
   signalLevel: 2,

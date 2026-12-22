@@ -651,6 +651,44 @@ void main() {
     );
   });
 
+  group('LoadSavedPassword', () {
+    blocTest<WirelessBloc, WirelessState>(
+      'stores the password read for that network',
+      build: () {
+        mockWirelessRepository = MockWirelessRepository();
+        setupDefaultMocks(mockWirelessRepository);
+        when(
+          () => mockWirelessRepository.getSavedPassword('Home'),
+        ).thenAnswer((_) async => 'secret');
+        return WirelessBloc(wirelessRepository: mockWirelessRepository);
+      },
+      act: (bloc) => bloc.add(const LoadSavedPassword('Home')),
+      expect: () => [
+        const WirelessState(
+          savedPassword: (networkName: 'Home', password: 'secret'),
+        ),
+      ],
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'stores null when nothing is stored',
+      build: () {
+        mockWirelessRepository = MockWirelessRepository();
+        setupDefaultMocks(mockWirelessRepository);
+        when(
+          () => mockWirelessRepository.getSavedPassword('Open'),
+        ).thenAnswer((_) async => null);
+        return WirelessBloc(wirelessRepository: mockWirelessRepository);
+      },
+      act: (bloc) => bloc.add(const LoadSavedPassword('Open')),
+      expect: () => [
+        const WirelessState(
+          savedPassword: (networkName: 'Open', password: null),
+        ),
+      ],
+    );
+  });
+
   group('ForgetNetworkEvent', () {
     blocTest<WirelessBloc, WirelessState>(
       'calls forgetNetwork and reloads networks',

@@ -62,6 +62,9 @@ abstract class WirelessRepository {
 
   Future<void> forgetNetwork(WifiNetwork network);
 
+  /// The stored password of the saved network named [name], if any.
+  Future<String?> getSavedPassword(String name);
+
   Stream<List<String>> getWifiEventsStream();
 
   Stream<List<String>> getWirelessDeviceEventsStream();

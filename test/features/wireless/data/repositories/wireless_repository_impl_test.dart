@@ -206,7 +206,7 @@ void main() {
     });
   });
 
-  group('saved profile index', () {
+  group('passwords are not read while loading', () {
     MockNetworkManagerSettingsConnection savedConnection(String ssid) {
       final connection = MockNetworkManagerSettingsConnection();
       when(() => connection.unsaved).thenReturn(false);
@@ -241,7 +241,6 @@ void main() {
         when(() => mockSettings.connections).thenReturn([saved]);
         when(() => mockWireless.accessPoints).thenReturn([ap]);
 
-        // Reading all saved networks builds the SSID → profile index.
         final savedNetworks = await repository.getSavedNetworks();
         clearInteractions(saved);
 
@@ -252,12 +251,59 @@ void main() {
 
         expect(available.single.name, 'Cafe_WiFi');
         expect(available.single.isSecured, isTrue);
-        expect(available.single.password, isEmpty);
         // No GetSettings/GetSecrets round trips for a network with no profile.
         verifyNever(() => saved.getSettings());
         verifyNever(() => saved.getSecrets(any()));
       },
     );
+  });
+
+  test('getSavedNetworks does not read stored passwords', () async {
+    final connection = MockNetworkManagerSettingsConnection();
+    when(() => connection.unsaved).thenReturn(false);
+    when(() => connection.getSettings()).thenAnswer(
+      (_) async => {
+        'connection': {'id': const DBusString('Home')},
+        '802-11-wireless': {
+          'ssid': DBusArray(
+            DBusSignature.byte,
+            utf8.encode('Home').map(DBusByte.new).toList(),
+          ),
+        },
+        '802-11-wireless-security': {'key-mgmt': const DBusString('wpa-psk')},
+      },
+    );
+    when(() => mockSettings.connections).thenReturn([connection]);
+    when(() => mockWireless.accessPoints).thenReturn([]);
+
+    final saved = await repository.getSavedNetworks();
+
+    expect(saved.single.name, 'Home');
+    verifyNever(() => connection.getSecrets(any()));
+  });
+
+  test('getSavedPassword reads the stored password on demand', () async {
+    final connection = MockNetworkManagerSettingsConnection();
+    when(() => connection.unsaved).thenReturn(false);
+    when(() => connection.getSettings()).thenAnswer(
+      (_) async => {
+        '802-11-wireless': {
+          'ssid': DBusArray(
+            DBusSignature.byte,
+            utf8.encode('Home').map(DBusByte.new).toList(),
+          ),
+        },
+      },
+    );
+    when(() => connection.getSecrets(any())).thenAnswer(
+      (_) async => {
+        '802-11-wireless-security': {'psk': const DBusString('password123')},
+      },
+    );
+    when(() => mockSettings.connections).thenReturn([connection]);
+
+    expect(await repository.getSavedPassword('Home'), 'password123');
+    expect(await repository.getSavedPassword('Unknown'), isNull);
   });
 
   group('getAvailableNetworks', () {

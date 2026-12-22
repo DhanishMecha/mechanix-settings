@@ -18,18 +18,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
   bool _connected = false;
   late NetworkManagerClient _client;
 
-  /// SSID → saved profiles using that SSID.
-  ///
-  /// Built as a side effect of reading every profile in [getSavedNetworks],
-  /// so other code can tell whether an SSID is saved without calling
-  /// `GetSettings` on every saved connection (see [_isKnownUnsaved]).
-  Map<String, List<NetworkManagerSettingsConnection>> _profilesBySsid = {};
-
-  /// The saved connections [_profilesBySsid] was built from, or `null` when
-  /// no index has been built yet. The index is only trusted while
-  /// NetworkManager reports exactly this set of saved connections.
-  Set<NetworkManagerSettingsConnection>? _indexedConnections;
-
   /// Creates a wireless repository instance.
   ///
   /// The optional [NetworkManagerClient] is primarily used for unit tests
@@ -109,9 +97,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
       final scannedAps = wifiDevice?.wireless?.accessPoints ?? [];
 
       final Map<String, WifiNetwork> networks = {};
-      final profilesBySsid = <String, List<NetworkManagerSettingsConnection>>{};
-      final indexed = <NetworkManagerSettingsConnection>{};
-      var indexComplete = true;
 
       for (final connection in connections) {
         try {
@@ -120,14 +105,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
             continue;
           }
 
-          Map<String, Map<String, DBusValue>> settings;
-          try {
-            settings = await connection.getSettings();
-          } catch (_) {
-            indexComplete = false;
-            rethrow;
-          }
-          indexed.add(connection);
+          final settings = await connection.getSettings();
 
           final wireless = settings['802-11-wireless'];
           if (wireless == null) {
@@ -147,7 +125,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
           if (ssid.isEmpty) {
             continue;
           }
-          profilesBySsid.putIfAbsent(ssid, () => []).add(connection);
 
           final ap = scannedAps.firstWhereOrNull(
             (a) => utf8.decode(a.ssid, allowMalformed: true) == ssid,
@@ -173,8 +150,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
         }
       }
 
-      _setProfileIndex(profilesBySsid, indexComplete ? indexed : null);
-
       final saved = networks.values.toList();
 
       saved.sort((a, b) {
@@ -195,34 +170,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
       AppLogger.e('Error in getSavedNetworks: $e', stack: stack);
       return [];
     }
-  }
-
-  /// Saved (non-temporary) connection profiles currently known to
-  /// NetworkManager.
-  List<NetworkManagerSettingsConnection> _savedConnections() =>
-      _client.settings.connections.where((c) => !c.unsaved).toList();
-
-  void _setProfileIndex(
-    Map<String, List<NetworkManagerSettingsConnection>> profilesBySsid,
-    Set<NetworkManagerSettingsConnection>? indexed,
-  ) {
-    _profilesBySsid = profilesBySsid;
-    // A partial read (a GetSettings call failed) is not trusted as an index.
-    _indexedConnections = indexed;
-  }
-
-  /// Whether [_profilesBySsid] still describes the saved connections.
-  bool _isProfileIndexValid(List<NetworkManagerSettingsConnection> current) {
-    final indexed = _indexedConnections;
-    return indexed != null && setEquals(current.toSet(), indexed);
-  }
-
-  /// True when the profile index is valid and has no saved profile for
-  /// [ssid], i.e. the network is known not to be saved without any D-Bus
-  /// call.
-  bool _isKnownUnsaved(String ssid) {
-    if (!_isProfileIndexValid(_savedConnections())) return false;
-    return (_profilesBySsid[ssid] ?? const []).isEmpty;
   }
 
   /// Scans for Wi-Fi access points in range and filters out those already saved.
@@ -795,6 +742,28 @@ class WirelessRepositoryImpl implements WirelessRepository {
     }
   }
 
+  /// The stored password of the saved network named [name], read only when
+  /// asked for. `null` when there is none, or NetworkManager does not give it.
+  @override
+  Future<String?> getSavedPassword(String name) async {
+    if (!_connected) return null;
+    try {
+      final connection = await _findExistingConnection(ssid: name);
+      if (connection == null) return null;
+      final secrets = await connection.getSecrets('802-11-wireless-security');
+      final security = secrets['802-11-wireless-security'];
+      final secret = (security?['psk'] ?? security?['wep-key0'])?.toNative();
+      return secret is String && secret.isNotEmpty ? secret : null;
+    } catch (e, stack) {
+      AppLogger.e(
+        'Failed to read password for "$name"',
+        error: e,
+        stack: stack,
+      );
+      return null;
+    }
+  }
+
   /// Deletes a connection profile (Forget Network).
   @override
   Future<void> forgetNetwork(WifiNetwork network) async {
@@ -848,13 +817,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
     final isConnected = connectionState.isConnected;
     final wifiDevice = connectionState.device;
-
-    final password = await _getPassword(
-      name: name,
-      ap: ap,
-      connection: connection,
-      isSecured: isSecured,
-    );
 
     final ipSettings = WifiParser.parseIPv4Settings(settings);
 
@@ -930,7 +892,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
     return WifiNetwork(
       name: name,
-      password: password,
       security: security,
       signalLevel: signalLevel,
       rawSignalStrength: ap?.strength ?? 0,
@@ -1167,45 +1128,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
       return (isConnected: false, device: null);
     }
-  }
-
-  Future<String> _getPassword({
-    required String name,
-    required bool isSecured,
-    NetworkManagerAccessPoint? ap,
-    NetworkManagerSettingsConnection? connection,
-  }) async {
-    if (!isSecured) {
-      return "";
-    }
-
-    // Networks that are not saved have no stored secret. Without this check
-    // every secured access point in range would trigger a GetSettings call on
-    // every saved profile (_findExistingConnection) on each reload.
-    if (connection == null && _isKnownUnsaved(name)) {
-      return "";
-    }
-
-    try {
-      final conn =
-          connection ??
-          await _findExistingConnection(accessPoint: ap, ssid: name);
-      if (conn != null) {
-        final secrets = await conn.getSecrets('802-11-wireless-security');
-        final security = secrets['802-11-wireless-security'];
-        final psk = security?['psk'] ?? security?['wep-key0'];
-        if (psk != null) {
-          final val = psk.toNative();
-          if (val != null && val.toString().isNotEmpty) {
-            return val.toString();
-          }
-        }
-      }
-    } catch (e, stack) {
-      AppLogger.e('Failed to retrieve PSK for "$name"', error: e, stack: stack);
-    }
-
-    return "";
   }
 
   /// Returns true if both IPv4 address-data entries contain

@@ -17,6 +17,17 @@ class NetworkDetailScreen extends StatelessWidget {
 
   const NetworkDetailScreen({super.key, required this.networkName});
 
+  /// Opens the details page of [networkName] and has the bloc read the
+  /// network's stored password for its password row.
+  static Future<void> open(BuildContext context, String networkName) {
+    context.read<WirelessBloc>().add(LoadSavedPassword(networkName));
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => NetworkDetailScreen(networkName: networkName),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

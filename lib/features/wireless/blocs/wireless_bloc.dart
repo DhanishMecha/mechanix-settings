@@ -70,6 +70,7 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     on<OpenCaptivePortal>(_onOpenCaptivePortal);
     on<StartPeriodicScan>(_onStartPeriodicScan);
     on<StopPeriodicScan>(_onStopPeriodicScan);
+    on<LoadSavedPassword>(_onLoadSavedPassword, transformer: restartable());
   }
 
   /// Initial setup: listens to D-Bus events and triggers an initial loading of networks.
@@ -671,6 +672,22 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     } catch (e, stackTrace) {
       AppLogger.e('Failed to open captive portal: $e', stack: stackTrace);
     }
+  }
+
+  /// Reads the stored password of a network when its details page is
+  /// requested, so the page has it from its first frame.
+  Future<void> _onLoadSavedPassword(
+    LoadSavedPassword event,
+    Emitter<WirelessState> emit,
+  ) async {
+    final password = await wirelessRepository.getSavedPassword(
+      event.networkName,
+    );
+    emit(
+      state.copyWith(
+        savedPassword: (networkName: event.networkName, password: password),
+      ),
+    );
   }
 
   @override

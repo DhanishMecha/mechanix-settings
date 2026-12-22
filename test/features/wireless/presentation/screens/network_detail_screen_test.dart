@@ -40,6 +40,11 @@ void main() {
       connectedNetworkName: 'OfficeWifi 1',
       savedNetworks: [tConnectedNetwork, tSavedNetwork],
       myNetworks: [tConnectedNetwork, tSavedNetwork],
+      // Only the connected test network has a stored password.
+      savedPassword: (
+        networkName: 'OfficeWifi 1',
+        password: tConnectedPassword,
+      ),
     ),
   }) async {
     useTallSurface(tester);
@@ -120,7 +125,7 @@ void main() {
       final l10n = l10nOf(tester, find.byType(NetworkDetailScreen));
 
       expect(find.text(l10n.password), findsOneWidget);
-      expect(find.text('••••••••'), findsOneWidget);
+      expect(find.text('•' * tConnectedPassword.length), findsOneWidget);
 
       expect(find.text(l10n.wirelessAddress), findsOneWidget);
       expect(find.text(tConnectedNetwork.wirelessAddress), findsOneWidget);
@@ -154,19 +159,90 @@ void main() {
     ) async {
       await pumpDetail(tester, networkName: tConnectedNetwork.name);
 
-      expect(find.text(tConnectedNetwork.password), findsNothing);
+      expect(find.text(tConnectedPassword), findsNothing);
 
       await tester.tap(find.byIcon(Icons.visibility_off_outlined));
       await tester.pump();
 
-      expect(find.text(tConnectedNetwork.password), findsOneWidget);
-      expect(find.text('••••••••'), findsNothing);
+      expect(find.text(tConnectedPassword), findsOneWidget);
+      expect(find.text('•' * tConnectedPassword.length), findsNothing);
 
       await tester.tap(find.byIcon(Icons.visibility_outlined));
       await tester.pump();
 
-      expect(find.text(tConnectedNetwork.password), findsNothing);
-      expect(find.text('••••••••'), findsOneWidget);
+      expect(find.text(tConnectedPassword), findsNothing);
+      expect(find.text('•' * tConnectedPassword.length), findsOneWidget);
+    });
+
+    testWidgets(
+      'a long password shows at most 16 dots and wraps when revealed',
+      (WidgetTester tester) async {
+        final longPassword = 'a' * 63;
+        await pumpDetail(
+          tester,
+          networkName: tConnectedNetwork.name,
+          state: WirelessState(
+            isWirelessOn: true,
+            connectedNetworkName: tConnectedNetwork.name,
+            savedNetworks: const [tConnectedNetwork],
+            myNetworks: const [tConnectedNetwork],
+            savedPassword: (
+              networkName: tConnectedNetwork.name,
+              password: longPassword,
+            ),
+          ),
+        );
+
+        expect(find.text('•' * 16), findsOneWidget);
+
+        await tester.tap(find.byIcon(Icons.visibility_off_outlined));
+        await tester.pump();
+
+        // Any overflow would fail the test with a rendering exception.
+        final l10n = l10nOf(tester, find.byType(NetworkDetailScreen));
+        final revealed = find.text(longPassword);
+        expect(revealed, findsOneWidget);
+        // Wrapped: taller than the one-line label.
+        expect(
+          tester.getSize(revealed).height,
+          greaterThan(tester.getSize(find.text(l10n.password)).height),
+        );
+      },
+    );
+
+    testWidgets('shows the password row with dots while it loads', (
+      WidgetTester tester,
+    ) async {
+      // The loaded password belongs to another network.
+      await pumpDetail(tester, networkName: tSavedNetwork.name);
+      final l10n = l10nOf(tester, find.byType(NetworkDetailScreen));
+
+      expect(find.text(l10n.password), findsOneWidget);
+      expect(find.text('•' * 8), findsOneWidget);
+
+      // Nothing to reveal yet.
+      await tester.tap(find.byIcon(Icons.visibility_off_outlined));
+      await tester.pump();
+      expect(find.text('•' * 8), findsOneWidget);
+    });
+
+    testWidgets('shows a dash when no password is stored', (
+      WidgetTester tester,
+    ) async {
+      await pumpDetail(
+        tester,
+        networkName: tSavedNetwork.name,
+        state: WirelessState(
+          isWirelessOn: true,
+          savedNetworks: const [tSavedNetwork],
+          savedPassword: (networkName: tSavedNetwork.name, password: null),
+        ),
+      );
+      final l10n = l10nOf(tester, find.byType(NetworkDetailScreen));
+
+      expect(find.text(l10n.password), findsOneWidget);
+      expect(find.text('-'), findsOneWidget);
+      expect(find.byIcon(Icons.visibility_outlined), findsNothing);
     });
 
     testWidgets('hides password and address rows when they are empty', (
@@ -540,6 +616,10 @@ void main() {
           isWirelessOn: true,
           connectedNetworkName: 'OfficeWifi 1',
           savedNetworks: [tConnectedNetwork],
+          savedPassword: (
+            networkName: 'OfficeWifi 1',
+            password: tConnectedPassword,
+          ),
         );
         whenListen(mockWirelessBloc, controller.stream, initialState: initial);
 
@@ -556,7 +636,7 @@ void main() {
         // Reveal the password (local state of the password row).
         await tester.tap(find.byIcon(Icons.visibility_off_outlined));
         await tester.pump();
-        expect(find.text(tConnectedNetwork.password), findsOneWidget);
+        expect(find.text(tConnectedPassword), findsOneWidget);
         expect(find.text(l10n.signalStrengthExcellent), findsOneWidget);
 
         // A scan reports a weaker signal and a new link speed.
@@ -580,7 +660,7 @@ void main() {
           findsOneWidget,
         );
         // Unrelated row kept its state.
-        expect(find.text(tConnectedNetwork.password), findsOneWidget);
+        expect(find.text(tConnectedPassword), findsOneWidget);
       },
     );
 

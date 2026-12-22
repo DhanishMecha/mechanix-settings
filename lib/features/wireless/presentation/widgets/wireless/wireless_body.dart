@@ -189,15 +189,8 @@ class _ConnectedNetworkTile extends StatelessWidget {
               isConnecting: false,
               isSelected: false,
               onTap: () {},
-              onSettingsTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        NetworkDetailScreen(networkName: connected.name),
-                  ),
-                );
-              },
+              onSettingsTap: () =>
+                  NetworkDetailScreen.open(context, connected.name),
             ),
           ],
         );
@@ -335,15 +328,8 @@ class _MyNetworksList extends StatelessWidget {
               isConnecting: network.name == state.connecting,
               isSelected: network.name == state.connecting,
               onTap: () => _connectToNetwork(context, network.name),
-              onSettingsTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        NetworkDetailScreen(networkName: network.name),
-                  ),
-                );
-              },
+              onSettingsTap: () =>
+                  NetworkDetailScreen.open(context, network.name),
             );
           }).toList(),
         );

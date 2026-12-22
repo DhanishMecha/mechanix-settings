@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:equatable/equatable.dart';
@@ -135,6 +136,12 @@ class _DetailStyles {
 }
 
 const _rowPadding = EdgeInsets.symmetric(vertical: 18, horizontal: 24);
+
+/// Most dots shown for a hidden password, so long ones fit the row.
+const _maxPasswordDots = 16;
+
+/// Dots shown while the stored password is still being read.
+const _loadingPasswordDots = 8;
 const _childRowPadding = EdgeInsets.symmetric(vertical: 14, horizontal: 24);
 
 /// Expand/collapse button for the IPv4/IPv6/DNS sections. Disabled while the
@@ -258,47 +265,92 @@ class _PasswordTileState extends State<_PasswordTile> {
 
   @override
   Widget build(BuildContext context) {
+    // Whether the row shows comes from the network itself, so it is there
+    // from the first frame. The password is read by the bloc when the page
+    // was requested (LoadSavedPassword) and fills the row in when it arrives.
+    return BlocSelector<
+      WirelessBloc,
+      WirelessState,
+      ({bool isSecured, bool isLoaded, String? password})
+    >(
+      selector: (state) {
+        final saved = state.savedPassword;
+        final isLoaded = saved?.networkName == widget.networkName;
+        return (
+          isSecured:
+              state.findNetwork(widget.networkName).security !=
+              WirelessSecurity.none,
+          isLoaded: isLoaded,
+          password: isLoaded ? saved!.password : null,
+        );
+      },
+      builder: (context, value) {
+        if (!value.isSecured) return const SizedBox.shrink();
+        return _buildRow(context, value.isLoaded, value.password);
+      },
+    );
+  }
+
+  Widget _buildRow(BuildContext context, bool isLoaded, String? password) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final styles = _DetailStyles.of(context);
+    // The eye only works once there is a password to reveal.
+    final canReveal = password != null;
+    final String text;
+    if (!isLoaded) {
+      text = '•' * _loadingPasswordDots;
+    } else if (password == null) {
+      text = '-';
+    } else {
+      text = _obscurePassword
+          ? '•' * min(password.length, _maxPasswordDots)
+          : password;
+    }
+    final isDots = text.startsWith('•');
 
-    return _NetworkSelector<String>(
-      networkName: widget.networkName,
-      select: (network) => network.password,
-      builder: (context, password) {
-        if (password.isEmpty) return const SizedBox.shrink();
-
-        return MechanixListTile(
-          contentPadding: _rowPadding,
-          label: Text(l10n.password, style: styles.title),
-          trailingWidgets: [
-            Text(
-              _obscurePassword ? '••••••••' : password,
-              style: styles.value?.copyWith(
-                letterSpacing: _obscurePassword ? 2 : null,
-              ),
+    return MechanixListTile(
+      contentPadding: _rowPadding,
+      // Label and password share the content area, which has a fixed width,
+      // so a long revealed password wraps onto more lines instead of
+      // overflowing the row.
+      content: Row(
+        children: [
+          Text(l10n.password, style: styles.title),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              text,
+              textAlign: TextAlign.end,
+              style: styles.value?.copyWith(letterSpacing: isDots ? 2 : null),
             ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                setState(() {
-                  _obscurePassword = !_obscurePassword;
-                });
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(4.0),
-                child: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 20,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+          ),
+        ],
+      ),
+      trailingWidgets: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: canReveal
+              ? () {
+                  setState(() {
+                    _obscurePassword = !_obscurePassword;
+                  });
+                }
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.all(4.0),
+            child: Icon(
+              _obscurePassword || !canReveal
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 20,
+              color: canReveal
+                  ? theme.colorScheme.onSurfaceVariant
+                  : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.38),
             ),
-          ],
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 }

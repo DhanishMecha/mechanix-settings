@@ -18,14 +18,7 @@ class SavedNetworkTile extends StatelessWidget {
 
     return MechanixListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => NetworkDetailScreen(networkName: network.name),
-          ),
-        );
-      },
+      onTap: () => NetworkDetailScreen.open(context, network.name),
       leadingWidgets: [WifiSignalIcon(type: network.signalType)],
       label: Text(
         network.name,
@@ -42,14 +35,7 @@ class SavedNetworkTile extends StatelessWidget {
             color: theme.colorScheme.onSurface,
             size: 24,
           ),
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => NetworkDetailScreen(networkName: network.name),
-              ),
-            );
-          },
+          onPressed: () => NetworkDetailScreen.open(context, network.name),
         ),
         MechanixIconButton.filled(
           backgroundColor: theme.colorScheme.secondaryContainer,

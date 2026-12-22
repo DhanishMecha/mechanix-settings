@@ -28,6 +28,10 @@ class WirelessState extends Equatable {
   final bool isCaptivePortal;
   final WirelessFailure? error;
 
+  /// Stored password of the network whose details page was opened last,
+  /// read by [LoadSavedPassword]. `password` is `null` when none is stored.
+  final ({String networkName, String? password})? savedPassword;
+
   const WirelessState({
     this.isWirelessOn = false,
     this.connectivityState = NetworkManagerConnectivityState.unknown,
@@ -39,6 +43,7 @@ class WirelessState extends Equatable {
     this.connectedNetworkName,
     this.isCaptivePortal = false,
     this.error,
+    this.savedPassword,
   });
 
   /// Resolves the network shown on the details screen for [name]: the saved
@@ -70,6 +75,7 @@ class WirelessState extends Equatable {
     Object? connectedNetworkName = _unset,
     bool? isCaptivePortal,
     Object? error = _unset,
+    ({String networkName, String? password})? savedPassword,
   }) {
     return WirelessState(
       isWirelessOn: isWirelessOn ?? this.isWirelessOn,
@@ -86,6 +92,7 @@ class WirelessState extends Equatable {
           : connectedNetworkName as String?,
       isCaptivePortal: isCaptivePortal ?? this.isCaptivePortal,
       error: error == _unset ? this.error : error as WirelessFailure?,
+      savedPassword: savedPassword ?? this.savedPassword,
     );
   }
 
@@ -101,5 +108,6 @@ class WirelessState extends Equatable {
     connectedNetworkName,
     isCaptivePortal,
     error,
+    savedPassword,
   ];
 }

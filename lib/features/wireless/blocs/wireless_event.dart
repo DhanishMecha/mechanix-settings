@@ -160,3 +160,13 @@ class StartPeriodicScan extends WirelessEvent {
 class StopPeriodicScan extends WirelessEvent {
   const StopPeriodicScan();
 }
+
+/// Reads the stored password of [networkName] for its details page.
+class LoadSavedPassword extends WirelessEvent {
+  final String networkName;
+
+  const LoadSavedPassword(this.networkName);
+
+  @override
+  List<Object?> get props => [networkName];
+}

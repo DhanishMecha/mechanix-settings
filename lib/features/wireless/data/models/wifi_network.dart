@@ -3,7 +3,6 @@ import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
 
 class WifiNetwork extends Equatable {
   final String name;
-  final String password;
 
   final int signalLevel;
   final int rawSignalStrength;
@@ -42,7 +41,6 @@ class WifiNetwork extends Equatable {
 
   const WifiNetwork({
     required this.name,
-    this.password = '',
     this.signalLevel = 3,
     this.rawSignalStrength = 0,
     this.speedMbps = 0,
@@ -74,7 +72,6 @@ class WifiNetwork extends Equatable {
 
   WifiNetwork copyWith({
     String? name,
-    String? password,
     int? signalLevel,
     int? rawSignalStrength,
     int? speedMbps,
@@ -102,7 +99,6 @@ class WifiNetwork extends Equatable {
   }) {
     return WifiNetwork(
       name: name ?? this.name,
-      password: password ?? this.password,
 
       signalLevel: signalLevel ?? this.signalLevel,
       rawSignalStrength: rawSignalStrength ?? this.rawSignalStrength,
@@ -133,7 +129,6 @@ class WifiNetwork extends Equatable {
   @override
   List<Object?> get props => [
     name,
-    password,
     signalLevel,
     rawSignalStrength,
     speedMbps,

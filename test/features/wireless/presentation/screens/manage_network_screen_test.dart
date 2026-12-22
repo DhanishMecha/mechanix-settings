@@ -130,6 +130,10 @@ void main() {
             .networkName,
         tSavedNetwork.name,
       );
+      // The password is loaded as the page is requested.
+      verify(
+        () => mockWirelessBloc.add(LoadSavedPassword(tSavedNetwork.name)),
+      ).called(1);
     });
 
     testWidgets('tapping the gear button opens the detail screen', (
