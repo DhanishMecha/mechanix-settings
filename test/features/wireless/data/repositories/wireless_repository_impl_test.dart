@@ -48,6 +48,14 @@ class MockNetworkManagerActiveConnection extends Mock
 class MockNetworkManagerIP4Config extends Mock
     implements NetworkManagerIP4Config {}
 
+/// `802-11-wireless` settings of a saved profile for [ssid].
+Map<String, DBusValue> wirelessFor(String ssid) => {
+  'ssid': DBusArray(
+    DBusSignature.byte,
+    utf8.encode(ssid).map(DBusByte.new).toList(),
+  ),
+};
+
 void main() {
   late WirelessRepositoryImpl repository;
   late MockNetworkManagerClient mockClient;
@@ -332,22 +340,40 @@ void main() {
   });
 
   group('forgetNetwork', () {
-    test('calls delete on connection with matching SSID', () async {
-      final mockConnection = MockNetworkManagerSettingsConnection();
-      when(() => mockConnection.unsaved).thenReturn(false);
-      when(() => mockConnection.delete()).thenAnswer((_) async {});
+    MockNetworkManagerSettingsConnection profile(String id, String ssid) {
+      final connection = MockNetworkManagerSettingsConnection();
+      when(() => connection.unsaved).thenReturn(false);
+      when(() => connection.delete()).thenAnswer((_) async {});
+      when(() => connection.getSettings()).thenAnswer(
+        (_) async => {
+          'connection': {'id': DBusString(id)},
+          '802-11-wireless': wirelessFor(ssid),
+        },
+      );
+      return connection;
+    }
 
-      final settingsMap = {
-        'connection': {'id': const DBusString('Saved_WiFi')},
-      };
-      when(
-        () => mockConnection.getSettings(),
-      ).thenAnswer((_) async => settingsMap);
+    test('calls delete on connection with matching SSID', () async {
+      final mockConnection = profile('Saved_WiFi', 'Saved_WiFi');
       when(() => mockSettings.connections).thenReturn([mockConnection]);
 
       await repository.forgetNetwork(const WifiNetwork(name: 'Saved_WiFi'));
 
       verify(() => mockConnection.delete()).called(1);
+    });
+
+    test('deletes every profile of the network, whatever its id, and no '
+        'other network', () async {
+      final first = profile('Home', 'Home');
+      final second = profile('Home 1', 'Home');
+      final office = profile('Home 2', 'Office');
+      when(() => mockSettings.connections).thenReturn([first, second, office]);
+
+      await repository.forgetNetwork(const WifiNetwork(name: 'Home'));
+
+      verify(() => first.delete()).called(1);
+      verify(() => second.delete()).called(1);
+      verifyNever(() => office.delete());
     });
   });
 
@@ -448,7 +474,8 @@ void main() {
     );
   });
 
-  test('updateNetwork updates autoJoin and lowDataMode', () async {
+  test('updateNetwork updates autoJoin and lowDataMode, finding the profile '
+      'by SSID when its id differs', () async {
     final connection = MockNetworkManagerSettingsConnection();
 
     when(() => connection.unsaved).thenReturn(false);
@@ -456,9 +483,10 @@ void main() {
     when(() => connection.getSettings()).thenAnswer(
       (_) async => {
         'connection': {
-          'id': const DBusString('Home'),
+          'id': const DBusString('Home 1'),
           'autoconnect': const DBusBoolean(false),
         },
+        '802-11-wireless': wirelessFor('Home'),
       },
     );
 
@@ -719,6 +747,7 @@ void main() {
     when(() => connection.getSettings()).thenAnswer(
       (_) async => {
         'connection': {'id': const DBusString('Home')},
+        '802-11-wireless': wirelessFor('Home'),
         'ipv4': {},
       },
     );
@@ -762,6 +791,7 @@ void main() {
     when(() => connection.getSettings()).thenAnswer(
       (_) async => {
         'connection': {'id': const DBusString('Home')},
+        '802-11-wireless': wirelessFor('Home'),
         'ipv6': {},
       },
     );
@@ -805,6 +835,7 @@ void main() {
     when(() => connection.getSettings()).thenAnswer(
       (_) async => {
         'connection': {'id': const DBusString('Home')},
+        '802-11-wireless': wirelessFor('Home'),
         'ipv4': {},
       },
     );
@@ -860,6 +891,7 @@ void main() {
       when(() => connection.getSettings()).thenAnswer(
         (_) async => {
           'connection': {'id': const DBusString('Office')},
+          '802-11-wireless': wirelessFor('Office'),
           'ipv4': {},
           'ipv6': {},
         },
@@ -928,6 +960,96 @@ void main() {
       );
 
       verifyNoSwitch();
+    });
+  });
+
+  group('editing a network saved twice', () {
+    late MockNetworkManagerSettingsConnection other;
+    late MockNetworkManagerSettingsConnection current;
+
+    MockNetworkManagerSettingsConnection profile(String id) {
+      final connection = MockNetworkManagerSettingsConnection();
+      when(() => connection.unsaved).thenReturn(false);
+      when(() => connection.getSettings()).thenAnswer(
+        (_) async => {
+          'connection': {'id': DBusString(id)},
+          '802-11-wireless': wirelessFor('Home'),
+          'ipv4': {},
+          'ipv6': {},
+        },
+      );
+      when(() => connection.update(any())).thenAnswer((_) async {});
+      return connection;
+    }
+
+    setUp(() {
+      // Two profiles for "Home"; the device is on the second one, which is
+      // the one the list shows.
+      other = profile('Home');
+      current = profile('Home 1');
+      when(() => mockSettings.connections).thenReturn([other, current]);
+
+      final active = MockNetworkManagerActiveConnection();
+      when(() => mockWifiDevice.activeConnection).thenReturn(active);
+      when(() => active.connection).thenReturn(current);
+      when(
+        () => mockClient.deactivateConnection(active),
+      ).thenAnswer((_) async {});
+      when(
+        () => mockClient.activateConnection(
+          connection: current,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      ).thenAnswer((_) async => active);
+    });
+
+    void verifyEditedCurrent() {
+      verify(() => current.update(any())).called(1);
+      verifyNever(() => other.update(any()));
+    }
+
+    test('updateNetwork edits the connected profile', () async {
+      await repository.updateNetwork(
+        const WifiNetwork(name: 'Home', autoJoin: true, lowDataMode: true),
+      );
+
+      verifyEditedCurrent();
+    });
+
+    test('updateIPSettings edits the connected profile', () async {
+      await repository.updateIPSettings(
+        const WifiNetwork(name: 'Home'),
+        IPv4ConfigType.manual,
+        '192.168.1.20',
+        '255.255.255.0',
+        '192.168.1.1',
+      );
+
+      verifyEditedCurrent();
+    });
+
+    test('updateIPv6Settings edits the connected profile', () async {
+      await repository.updateIPv6Settings(
+        const WifiNetwork(name: 'Home'),
+        IPv6ConfigType.manual,
+        '2001:db8::1',
+        64,
+        '2001:db8::fe',
+      );
+
+      verifyEditedCurrent();
+    });
+
+    test('updateDNSSettings edits the connected profile', () async {
+      await repository.updateDNSSettings(
+        const WifiNetwork(name: 'Home'),
+        DNSConfigType.manual,
+        ['8.8.8.8'],
+        ['local'],
+      );
+
+      verifyEditedCurrent();
     });
   });
 

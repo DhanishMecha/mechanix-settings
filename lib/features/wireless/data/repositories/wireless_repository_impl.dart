@@ -431,19 +431,14 @@ class WirelessRepositoryImpl implements WirelessRepository {
     if (!_connected) return;
 
     try {
-      final connections = _client.settings.connections;
+      final connections = _savedProfilesActiveFirst();
 
       for (final cn in connections) {
         if (cn.unsaved) continue;
 
         final settings = await cn.getSettings();
-        final connectionSettings = settings['connection'];
 
-        if (connectionSettings == null) continue;
-
-        final connectionId = connectionSettings['id']?.toNative();
-
-        if (connectionId != updatedNetwork.name) continue;
+        if (_ssidOf(settings) != updatedNetwork.name) continue;
 
         final updatedSettings = Map<String, Map<String, DBusValue>>.from(
           settings,
@@ -484,16 +479,14 @@ class WirelessRepositoryImpl implements WirelessRepository {
       final wifiDevice = getWifiDevice();
       if (wifiDevice == null) return;
 
-      final connections = _client.settings.connections;
+      final connections = _savedProfilesActiveFirst();
 
       for (final cn in connections) {
         if (cn.unsaved) continue;
 
         final settings = await cn.getSettings();
 
-        final connectionId = settings["connection"]?["id"]?.toNative();
-
-        if (connectionId != network.name) {
+        if (_ssidOf(settings) != network.name) {
           continue;
         }
 
@@ -576,16 +569,14 @@ class WirelessRepositoryImpl implements WirelessRepository {
       final wifiDevice = getWifiDevice();
       if (wifiDevice == null) return;
 
-      final connections = _client.settings.connections;
+      final connections = _savedProfilesActiveFirst();
 
       for (final cn in connections) {
         if (cn.unsaved) continue;
 
         final settings = await cn.getSettings();
 
-        final connectionId = settings["connection"]?["id"]?.toNative();
-
-        if (connectionId != network.name) {
+        if (_ssidOf(settings) != network.name) {
           continue;
         }
 
@@ -656,14 +647,13 @@ class WirelessRepositoryImpl implements WirelessRepository {
   ) async {
     if (!_connected) return;
     try {
-      final connections = _client.settings.connections;
+      final connections = _savedProfilesActiveFirst();
       for (var cn in connections) {
         if (!cn.unsaved) {
           final settings = await cn.getSettings();
           final connectionSettings = settings['connection'];
           if (connectionSettings != null) {
-            final connectionId = connectionSettings['id']?.toNative();
-            if (connectionId == network.name) {
+            if (_ssidOf(settings) == network.name) {
               final updatedSettings = Map<String, Map<String, DBusValue>>.from(
                 settings,
               );
@@ -772,7 +762,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
     }
   }
 
-  /// Deletes a connection profile (Forget Network).
+  /// Deletes every saved profile of the network (Forget Network), so none is
+  /// left behind to keep it under My Networks.
   @override
   Future<void> forgetNetwork(WifiNetwork network) async {
     if (!_connected) return;
@@ -780,18 +771,27 @@ class WirelessRepositoryImpl implements WirelessRepository {
     for (var cn in connections) {
       if (!cn.unsaved) {
         var connectionSettings = await cn.getSettings();
-        final connectionId = connectionSettings["connection"]?["id"]
-            ?.toNative();
-        if (connectionId == network.name) {
+        if (_ssidOf(connectionSettings) == network.name) {
           try {
             await cn.delete();
           } catch (e) {
             AppLogger.e('Failed to delete saved network: $e');
           }
-          return;
         }
       }
     }
+  }
+
+  /// The SSID of a saved profile's [settings]: what [WifiNetwork.name] holds.
+  /// The profile's id is only a label and can differ (e.g. "Home 1").
+  static String? _ssidOf(Map<String, Map<String, DBusValue>> settings) {
+    final ssidValue = settings['802-11-wireless']?['ssid'];
+    if (ssidValue is! DBusArray) return null;
+    final ssidBytes = ssidValue.children
+        .whereType<DBusByte>()
+        .map((e) => e.value)
+        .toList();
+    return utf8.decode(ssidBytes, allowMalformed: true);
   }
 
   /// Maps NetworkManager D-Bus property data into [WifiNetwork] data class.
@@ -984,6 +984,17 @@ class WirelessRepositoryImpl implements WirelessRepository {
       AppLogger.e('Failed to read active DNS servers: $e');
     }
     return servers;
+  }
+
+  /// Saved profiles with the one the Wi-Fi device is on first, so an edit of
+  /// a network saved twice changes the copy the list shows: the connected one.
+  List<NetworkManagerSettingsConnection> _savedProfilesActiveFirst() {
+    final connections = _client.settings.connections;
+    final active = getWifiDevice()?.activeConnection?.connection;
+    if (active != null && connections.remove(active)) {
+      connections.insert(0, active);
+    }
+    return connections;
   }
 
   /// Whether [device] is on [connection] right now.
