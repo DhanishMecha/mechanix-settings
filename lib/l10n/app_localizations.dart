@@ -208,11 +208,11 @@ abstract class AppLocalizations {
   /// **'My networks'**
   String get myNetworks;
 
-  /// No description provided for @avaialableNetworks.
+  /// No description provided for @availableNetworks.
   ///
   /// In en, this message translates to:
   /// **'Available networks'**
-  String get avaialableNetworks;
+  String get availableNetworks;
 
   /// No description provided for @joinNetworkTitle.
   ///

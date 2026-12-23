@@ -66,7 +66,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get myNetworks => 'My networks';
 
   @override
-  String get avaialableNetworks => 'Available networks';
+  String get availableNetworks => 'Available networks';
 
   @override
   String get joinNetworkTitle => 'Join Network';

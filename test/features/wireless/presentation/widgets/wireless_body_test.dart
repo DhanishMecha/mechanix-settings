@@ -364,7 +364,7 @@ void main() {
 
         final available = find.byKey(const ValueKey('available_networks'));
         expect(available, findsOneWidget);
-        expect(find.text(l10n.avaialableNetworks), findsOneWidget);
+        expect(find.text(l10n.availableNetworks), findsOneWidget);
         expect(find.text('[02]'), findsOneWidget);
         expect(find.text('OfficeWifi 3'), findsOneWidget);
         expect(find.text('OfficeWifi 4'), findsOneWidget);
