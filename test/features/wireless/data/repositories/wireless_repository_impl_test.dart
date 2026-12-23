@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:mechanix_settings/features/wireless/data/repositories/wireless_repository_impl.dart';
+import 'package:mechanix_settings/features/wireless/data/utils/network_manager_utils.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:nm/nm.dart';
 
@@ -904,6 +905,229 @@ void main() {
 
     verify(() => connection.update(any())).called(1);
     verify(() => mockClient.deactivateConnection(active)).called(1);
+  });
+
+  group('saving IP settings when nothing changed', () {
+    late MockNetworkManagerSettingsConnection connection;
+    late MockNetworkManagerActiveConnection active;
+
+    /// The connected profile "Home", with [ip] saved under [key].
+    void savedIp(String key, Map<String, DBusValue> ip) {
+      connection = MockNetworkManagerSettingsConnection();
+      active = MockNetworkManagerActiveConnection();
+      when(() => mockWifiDevice.activeConnection).thenReturn(active);
+      when(() => active.connection).thenReturn(connection);
+      when(() => connection.unsaved).thenReturn(false);
+      when(() => connection.getSettings()).thenAnswer(
+        (_) async => {
+          'connection': {'id': const DBusString('Home')},
+          '802-11-wireless': wirelessFor('Home'),
+          key: ip,
+        },
+      );
+      when(() => connection.update(any())).thenAnswer((_) async {});
+      when(() => mockSettings.connections).thenReturn([connection]);
+      when(
+        () => mockClient.deactivateConnection(active),
+      ).thenAnswer((_) async {});
+      when(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+        ),
+      ).thenAnswer((_) async => active);
+    }
+
+    Map<String, DBusValue> manual({int prefix = 64}) => {
+      'method': const DBusString('manual'),
+      'address-data': DBusArray(DBusSignature('a{sv}'), [
+        DBusDict.stringVariant({
+          'address': const DBusString('2001:db8::1'),
+          'prefix': DBusUint32(prefix),
+        }),
+      ]),
+      'gateway': const DBusString('2001:db8::fe'),
+      // NetworkManager also returns the address in the older 'addresses'.
+      'addresses': DBusArray(DBusSignature('(ayuay)'), [
+        DBusStruct([
+          DBusArray.byte([0x20, 0x01, 0x0d, 0xb8, ...List.filled(11, 0), 1]),
+          DBusUint32(prefix),
+          DBusArray.byte([0x20, 0x01, 0x0d, 0xb8, ...List.filled(11, 0), 0xfe]),
+        ]),
+      ]),
+    };
+
+    /// An automatic profile as NetworkManager returns it, with empty lists.
+    Map<String, DBusValue> automatic(String addressesSignature) => {
+      'method': const DBusString('auto'),
+      'address-data': DBusArray(DBusSignature('a{sv}'), []),
+      'addresses': DBusArray(DBusSignature(addressesSignature), []),
+    };
+
+    Future<void> saveManual() => repository.updateIPv6Settings(
+      const WifiNetwork(name: 'Home'),
+      IPv6ConfigType.manual,
+      '2001:db8::1',
+      64,
+      '2001:db8::fe',
+    );
+
+    test('the same manual address is not saved again and the network is '
+        'not reconnected', () async {
+      savedIp('ipv6', manual());
+
+      await saveManual();
+
+      verifyNever(() => connection.update(any()));
+      verifyNever(() => mockClient.deactivateConnection(active));
+    });
+
+    test('automatic again is not saved again and the network is not '
+        'reconnected', () async {
+      savedIp('ipv6', automatic('(ayuay)'));
+
+      await repository.updateIPv6Settings(
+        const WifiNetwork(name: 'Home'),
+        IPv6ConfigType.automatic,
+        '',
+        0,
+        '',
+      );
+
+      verifyNever(() => connection.update(any()));
+      verifyNever(() => mockClient.deactivateConnection(active));
+    });
+
+    test('the same manual IPv4 address is not saved again and the network '
+        'is not reconnected', () async {
+      savedIp('ipv4', {
+        'method': const DBusString('manual'),
+        'address-data': DBusArray(DBusSignature('a{sv}'), [
+          DBusDict.stringVariant({
+            'address': const DBusString('192.168.1.20'),
+            'prefix': DBusUint32(24),
+          }),
+        ]),
+        'gateway': const DBusString('192.168.1.1'),
+        'addresses': DBusArray(DBusSignature('au'), [
+          // 192.168.1.20/24 via 192.168.1.1, in network byte order.
+          DBusArray.uint32([0x1401A8C0, 24, 0x0101A8C0]),
+        ]),
+      });
+
+      await repository.updateIPSettings(
+        const WifiNetwork(name: 'Home'),
+        IPv4ConfigType.manual,
+        '192.168.1.20',
+        '255.255.255.0',
+        '192.168.1.1',
+      );
+
+      verifyNever(() => connection.update(any()));
+      verifyNever(() => mockClient.deactivateConnection(active));
+    });
+
+    test('automatic IPv4 again is not saved again and the network is not '
+        'reconnected', () async {
+      savedIp('ipv4', automatic('au'));
+
+      await repository.updateIPSettings(
+        const WifiNetwork(name: 'Home'),
+        IPv4ConfigType.automatic,
+        '',
+        '',
+        '',
+      );
+
+      verifyNever(() => connection.update(any()));
+      verifyNever(() => mockClient.deactivateConnection(active));
+    });
+
+    /// Manual DNS as NetworkManager returns it: empty values are left out.
+    Map<String, DBusValue> manualDns(
+      List<String> servers, {
+      List<String> domains = const [],
+    }) => {
+      ...automatic('au'),
+      'ignore-auto-dns': const DBusBoolean(true),
+      'dns': DBusArray.uint32(servers.map(NetworkManagerUtils.ipv4ToUint32)),
+      if (domains.isNotEmpty) 'dns-search': DBusArray.string(domains),
+    };
+
+    test('automatic DNS again is not saved again and the network is not '
+        'reconnected', () async {
+      savedIp('ipv4', automatic('au'));
+
+      await repository.updateDNSSettings(
+        const WifiNetwork(name: 'Home'),
+        DNSConfigType.automatic,
+        [],
+        [],
+      );
+
+      verifyNever(() => connection.update(any()));
+      verifyNever(() => mockClient.deactivateConnection(active));
+    });
+
+    test('the same manual DNS servers are not saved again and the network '
+        'is not reconnected', () async {
+      savedIp('ipv4', manualDns(['1.1.1.1', '8.8.8.8']));
+
+      await repository.updateDNSSettings(
+        const WifiNetwork(name: 'Home'),
+        DNSConfigType.manual,
+        ['1.1.1.1', '8.8.8.8'],
+        [],
+      );
+
+      verifyNever(() => connection.update(any()));
+      verifyNever(() => mockClient.deactivateConnection(active));
+    });
+
+    test('the same manual DNS servers and search domains are not saved '
+        'again', () async {
+      savedIp('ipv4', manualDns(['1.1.1.1'], domains: ['home.lan']));
+
+      await repository.updateDNSSettings(
+        const WifiNetwork(name: 'Home'),
+        DNSConfigType.manual,
+        ['1.1.1.1'],
+        ['home.lan'],
+      );
+
+      verifyNever(() => connection.update(any()));
+      verifyNever(() => mockClient.deactivateConnection(active));
+    });
+
+    test('a changed DNS server is saved and applied', () async {
+      savedIp('ipv4', manualDns(['1.1.1.1']));
+      when(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      ).thenAnswer((_) async => active);
+
+      await repository.updateDNSSettings(
+        const WifiNetwork(name: 'Home'),
+        DNSConfigType.manual,
+        ['9.9.9.9'],
+        [],
+      );
+
+      verify(() => connection.update(any())).called(1);
+      verify(() => mockClient.deactivateConnection(active)).called(1);
+    });
+
+    test('a changed prefix is saved and applied', () async {
+      savedIp('ipv6', manual(prefix: 48));
+
+      await saveManual();
+
+      verify(() => connection.update(any())).called(1);
+      verify(() => mockClient.deactivateConnection(active)).called(1);
+    });
   });
 
   test('updateDNSSettings updates DNS', () async {

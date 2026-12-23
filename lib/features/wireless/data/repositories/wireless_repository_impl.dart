@@ -540,7 +540,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
         final oldIpv4Settings = settings["ipv4"] ?? {};
 
-        if (!_hasIpv4SettingsChanged(oldIpv4Settings, ipv4)) {
+        if (!_hasIpSettingsChanged(oldIpv4Settings, ipv4)) {
           AppLogger.i("IP settings did not change. Skipping update.");
           return;
         }
@@ -628,6 +628,11 @@ class WirelessRepositoryImpl implements WirelessRepository {
         }
 
         updatedSettings["ipv6"] = ipv6;
+
+        if (!_hasIpSettingsChanged(settings["ipv6"] ?? {}, ipv6)) {
+          AppLogger.i("IPv6 settings did not change. Skipping update.");
+          return;
+        }
 
         await cn.update(updatedSettings);
 
@@ -1177,9 +1182,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
     }
   }
 
-  /// Returns true if both IPv4 address-data entries contain
+  /// Returns true if both address-data entries contain
   /// identical address and prefix values.
-  bool _hasMatchingIpv4AddressData(
+  bool _hasMatchingAddressData(
     dynamic existingAddressData,
     dynamic updatedAddressData,
   ) {
@@ -1191,7 +1196,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
       return false;
     }
 
-    if (existingAddressData is! List || updatedAddressData is! List) {
+    // D-Bus arrays come back as an Iterable, not a List.
+    if (existingAddressData is! Iterable || updatedAddressData is! Iterable) {
       return false;
     }
 
@@ -1214,8 +1220,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
         existingAddress["prefix"] == updatedAddress["prefix"];
   }
 
-  /// Returns true if the IPv4 configuration has changed.
-  bool _hasIpv4SettingsChanged(
+  /// Returns true if the IPv4 or IPv6 configuration has changed.
+  bool _hasIpSettingsChanged(
     Map<String, DBusValue> existingIpv4,
     Map<String, DBusValue> updatedIpv4,
   ) {
@@ -1232,7 +1238,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
         return true;
       }
 
-      if (!_hasMatchingIpv4AddressData(
+      if (!_hasMatchingAddressData(
         existingIpv4["address-data"]?.toNative(),
         updatedIpv4["address-data"]?.toNative(),
       )) {
@@ -1240,30 +1246,29 @@ class WirelessRepositoryImpl implements WirelessRepository {
       }
     }
 
-    return existingIpv4.containsKey("addresses") !=
-        updatedIpv4.containsKey("addresses");
+    // "addresses" is not compared: NetworkManager always returns it (empty
+    // when automatic) and fills it in again from "address-data".
+    return false;
   }
 
   /// Returns true if DNS server or search domain lists differ.
+  ///
+  /// A missing list is an empty one: NetworkManager leaves empty values out.
+  /// D-Bus arrays come back as an Iterable, not a List.
   bool _hasListChanged(dynamic existingList, dynamic updatedList) {
-    if (existingList == null && updatedList == null) {
-      return false;
-    }
-
-    if (existingList == null || updatedList == null) {
+    if (existingList is! Iterable? || updatedList is! Iterable?) {
       return true;
     }
 
-    if (existingList is! List || updatedList is! List) {
+    final existing = existingList?.toList() ?? const [];
+    final updated = updatedList?.toList() ?? const [];
+
+    if (existing.length != updated.length) {
       return true;
     }
 
-    if (existingList.length != updatedList.length) {
-      return true;
-    }
-
-    for (var index = 0; index < existingList.length; index++) {
-      if (existingList[index] != updatedList[index]) {
+    for (var index = 0; index < existing.length; index++) {
+      if (existing[index] != updated[index]) {
         return true;
       }
     }
@@ -1277,8 +1282,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
     Map<String, DBusValue> updatedIpv4,
     DNSConfigType dnsConfigType,
   ) {
-    if (existingIpv4["ignore-auto-dns"]?.toNative() !=
-        updatedIpv4["ignore-auto-dns"]?.toNative()) {
+    // Left out when false.
+    if ((existingIpv4["ignore-auto-dns"]?.toNative() ?? false) !=
+        (updatedIpv4["ignore-auto-dns"]?.toNative() ?? false)) {
       return true;
     }
 
@@ -1297,8 +1303,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
         return true;
       }
     } else {
-      return existingIpv4.containsKey("dns") ||
-          existingIpv4.containsKey("dns-search");
+      return _hasListChanged(existingIpv4["dns"]?.toNative(), null) ||
+          _hasListChanged(existingIpv4["dns-search"]?.toNative(), null);
     }
 
     return false;
