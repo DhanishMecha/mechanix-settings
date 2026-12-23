@@ -37,7 +37,7 @@ class _SecurityBottomSheetState extends State<SecurityBottomSheet> {
   static const List<WirelessSecurity> _securityOptions = [
     WirelessSecurity.none,
     WirelessSecurity.wep,
-    WirelessSecurity.wpaWpa2Personal,
+    WirelessSecurity.wpa2Personal,
     WirelessSecurity.wpa3Personal,
   ];
 

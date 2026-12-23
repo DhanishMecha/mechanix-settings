@@ -141,7 +141,7 @@ void main() {
 
       expect(find.text(l10n.security), findsOneWidget);
       expect(
-        find.text(WirelessSecurity.wpaWpa2Personal.label(l10n)),
+        find.text(WirelessSecurity.wpa2Personal.label(l10n)),
         findsOneWidget,
       );
 
@@ -577,7 +577,7 @@ void main() {
       final l10n = l10nOf(tester, find.byType(NetworkDetailScreen));
 
       expect(
-        find.text(WirelessSecurity.wpaWpa2Personal.label(l10n)),
+        find.text(WirelessSecurity.wpa2Personal.label(l10n)),
         findsOneWidget,
       );
       expect(find.text(l10n.advanceSettingsNotice), findsOneWidget);

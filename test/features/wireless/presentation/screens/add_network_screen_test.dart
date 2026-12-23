@@ -166,7 +166,7 @@ void main() {
       for (final security in const [
         WirelessSecurity.none,
         WirelessSecurity.wep,
-        WirelessSecurity.wpaWpa2Personal,
+        WirelessSecurity.wpa2Personal,
         WirelessSecurity.wpa3Personal,
       ]) {
         expect(
@@ -190,7 +190,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(
-          find.byKey(const ValueKey('option_security_wpaWpa2Personal')),
+          find.byKey(const ValueKey('option_security_wpa2Personal')),
         );
         await tester.pump();
 
@@ -214,10 +214,10 @@ void main() {
       await pumpAddNetworkPage(tester);
       final l10n = l10nOf(tester, find.byType(AddNetworkPage));
 
-      await selectSecurity(tester, WirelessSecurity.wpaWpa2Personal);
+      await selectSecurity(tester, WirelessSecurity.wpa2Personal);
 
       expect(
-        find.text(WirelessSecurity.wpaWpa2Personal.label(l10n)),
+        find.text(WirelessSecurity.wpa2Personal.label(l10n)),
         findsOneWidget,
       );
       expect(find.byType(MechanixTextField), findsNWidgets(2));
@@ -230,7 +230,7 @@ void main() {
       await pumpAddNetworkPage(tester);
       final l10n = l10nOf(tester, find.byType(AddNetworkPage));
 
-      await selectSecurity(tester, WirelessSecurity.wpaWpa2Personal);
+      await selectSecurity(tester, WirelessSecurity.wpa2Personal);
 
       await tester.enterText(find.byType(MechanixTextField).at(0), 'HomeWifi');
       await tester.tap(pageCheckButton());
@@ -249,7 +249,7 @@ void main() {
       await pumpAddNetworkPage(tester);
       final l10n = l10nOf(tester, find.byType(AddNetworkPage));
 
-      await selectSecurity(tester, WirelessSecurity.wpaWpa2Personal);
+      await selectSecurity(tester, WirelessSecurity.wpa2Personal);
 
       await tester.enterText(find.byType(MechanixTextField).at(0), 'HomeWifi');
       await tester.enterText(find.byType(MechanixTextField).at(1), 'short');
@@ -286,7 +286,7 @@ void main() {
       (WidgetTester tester) async {
         await pumpAddNetworkPage(tester);
 
-        await selectSecurity(tester, WirelessSecurity.wpaWpa2Personal);
+        await selectSecurity(tester, WirelessSecurity.wpa2Personal);
 
         await tester.enterText(
           find.byType(MechanixTextField).at(0),
@@ -303,7 +303,7 @@ void main() {
           () => mockWirelessBloc.add(
             const AddNetworkEvent(
               'HomeWifi',
-              WirelessSecurity.wpaWpa2Personal,
+              WirelessSecurity.wpa2Personal,
               password: 'password123',
             ),
           ),
@@ -366,7 +366,7 @@ void main() {
       WidgetTester tester,
     ) async {
       await pumpAddNetworkPage(tester);
-      await selectSecurity(tester, WirelessSecurity.wpaWpa2Personal);
+      await selectSecurity(tester, WirelessSecurity.wpa2Personal);
 
       TextField passwordField() => tester.widget<TextField>(
         find.descendant(
@@ -392,7 +392,7 @@ void main() {
       await pumpAddNetworkPage(tester);
       final l10n = l10nOf(tester, find.byType(AddNetworkPage));
 
-      await selectSecurity(tester, WirelessSecurity.wpaWpa2Personal);
+      await selectSecurity(tester, WirelessSecurity.wpa2Personal);
       await tester.enterText(find.byType(MechanixTextField).at(0), 'HomeWifi');
       await tester.tap(pageCheckButton());
       await tester.pumpAndSettle();

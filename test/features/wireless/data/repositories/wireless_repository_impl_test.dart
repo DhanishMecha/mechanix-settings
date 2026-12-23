@@ -201,6 +201,7 @@ void main() {
       when(() => mockAp.frequency).thenReturn(2412);
       when(() => mockAp.wpaFlags).thenReturn([]);
       when(() => mockAp.rsnFlags).thenReturn([]);
+      when(() => mockAp.flags).thenReturn([]);
       when(() => mockWireless.activeAccessPoint).thenReturn(mockAp);
       when(() => mockWireless.accessPoints).thenReturn([mockAp]);
 
@@ -318,6 +319,7 @@ void main() {
     test('returns scan results filtering out saved ones', () async {
       final mockAp = MockNetworkManagerAccessPoint();
       when(() => mockAp.ssid).thenReturn(utf8.encode('Available_WiFi'));
+      when(() => mockAp.flags).thenReturn([]);
       when(() => mockAp.strength).thenReturn(80);
       when(
         () => mockAp.wpaFlags,
@@ -420,6 +422,7 @@ void main() {
       when(
         () => mockAp1.rsnFlags,
       ).thenReturn(<NetworkManagerWifiAccessPointSecurityFlag>[]);
+      when(() => mockAp1.flags).thenReturn([]);
 
       when(() => mockWireless.accessPoints).thenReturn([mockAp1]);
 
@@ -511,7 +514,7 @@ void main() {
       ),
     ).thenAnswer((_) async => MockNetworkManagerActiveConnection());
 
-    await repository.addNetwork('HiddenWifi', WirelessSecurity.wpaWpa2Personal);
+    await repository.addNetwork('HiddenWifi', WirelessSecurity.wpa2Personal);
 
     verify(
       () => mockClient.addAndActivateConnection(
@@ -577,6 +580,7 @@ void main() {
     MockNetworkManagerAccessPoint ap(
       String ssid, {
       List<NetworkManagerWifiAccessPointSecurityFlag> rsn = const [],
+      bool privacy = false,
     }) {
       final mock = MockNetworkManagerAccessPoint();
       when(() => mock.ssid).thenReturn(utf8.encode(ssid));
@@ -584,6 +588,9 @@ void main() {
         () => mock.wpaFlags,
       ).thenReturn(<NetworkManagerWifiAccessPointSecurityFlag>[]);
       when(() => mock.rsnFlags).thenReturn(rsn);
+      when(
+        () => mock.flags,
+      ).thenReturn([if (privacy) NetworkManagerWifiAccessPointFlag.privacy]);
       return mock;
     }
 
@@ -709,6 +716,82 @@ void main() {
           accessPoint: any(named: 'accessPoint'),
         ),
       ).called(1);
+    });
+
+    // A saved profile that still suits the access point must be activated
+    // as it is: rewriting it would break enterprise, OWE and WEP networks,
+    // and needlessly switch a WPA2 network that also offers WPA3 to WPA3.
+    for (final (kind, saved, accessPoint) in [
+      (
+        'WEP',
+        {'key-mgmt': const DBusString('none')},
+        () => ap('Net', privacy: true),
+      ),
+      (
+        'enterprise',
+        {'key-mgmt': const DBusString('wpa-eap')},
+        () => ap(
+          'Net',
+          rsn: [NetworkManagerWifiAccessPointSecurityFlag.keyManagement802_1X],
+        ),
+      ),
+      (
+        'OWE',
+        {'key-mgmt': const DBusString('owe')},
+        () => ap(
+          'Net',
+          rsn: [NetworkManagerWifiAccessPointSecurityFlag.keyManagementOwe],
+        ),
+      ),
+      (
+        'WPA2 on a WPA2/WPA3 access point',
+        wpaPsk,
+        () => ap(
+          'Net',
+          rsn: [
+            pskFlag,
+            NetworkManagerWifiAccessPointSecurityFlag.keyManagementSae,
+          ],
+        ),
+      ),
+    ]) {
+      test('saved $kind network is activated without rewriting its '
+          'security', () async {
+        final connection = profile('Net', security: saved);
+        final netAp = accessPoint();
+        when(() => mockWireless.accessPoints).thenReturn([netAp]);
+        when(() => mockSettings.connections).thenReturn([connection]);
+        stubActivate(connection);
+
+        await repository.connectToNetwork('Net');
+
+        verifyNever(() => connection.update(any()));
+        verify(
+          () => mockClient.activateConnection(
+            connection: connection,
+            device: mockWifiDevice,
+            accessPoint: any(named: 'accessPoint'),
+          ),
+        ).called(1);
+      });
+    }
+
+    test('saved open network that now uses WEP gets WEP security', () async {
+      final connection = profile('Net');
+      final wepAp = ap('Net', privacy: true);
+      when(() => mockWireless.accessPoints).thenReturn([wepAp]);
+      when(() => mockSettings.connections).thenReturn([connection]);
+      stubActivate(connection);
+
+      await repository.connectToNetwork('Net');
+
+      final updated =
+          verify(() => connection.update(captureAny())).captured.single
+              as Map<String, Map<String, DBusValue>>;
+      expect(
+        updated['802-11-wireless-security']!['key-mgmt'],
+        const DBusString('none'),
+      );
     });
 
     test(

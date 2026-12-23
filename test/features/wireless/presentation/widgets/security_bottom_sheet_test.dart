@@ -11,7 +11,7 @@ void main() {
   const supportedOptions = [
     WirelessSecurity.none,
     WirelessSecurity.wep,
-    WirelessSecurity.wpaWpa2Personal,
+    WirelessSecurity.wpa2Personal,
     WirelessSecurity.wpa3Personal,
   ];
 
@@ -112,7 +112,7 @@ void main() {
       await openSheet(tester);
 
       await tester.tap(
-        find.byKey(const ValueKey('option_security_wpaWpa2Personal')),
+        find.byKey(const ValueKey('option_security_wpa2Personal')),
       );
       await tester.pump();
 

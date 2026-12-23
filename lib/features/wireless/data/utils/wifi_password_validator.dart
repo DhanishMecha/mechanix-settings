@@ -14,7 +14,7 @@ class WifiPasswordValidator {
     bool isAscii() => _printableAsciiPattern.hasMatch(password);
     bool isHex() => _hexPattern.hasMatch(password);
 
-    return switch (security ?? WirelessSecurity.wpaWpa2Personal) {
+    return switch (security ?? WirelessSecurity.wpa2Personal) {
       WirelessSecurity.none || WirelessSecurity.enhancedOpen => true,
 
       // 5 or 13 ASCII chars (40/104-bit key), or 10 or 26 hex digits
@@ -23,7 +23,9 @@ class WifiPasswordValidator {
             ((length == 10 || length == 26) && isHex()),
 
       // 8–63 ASCII chars passphrase, or 64 hex digits (raw PSK)
-      WirelessSecurity.wpaWpa2Personal || WirelessSecurity.wpa3Personal =>
+      WirelessSecurity.wpaPersonal ||
+      WirelessSecurity.wpa2Personal ||
+      WirelessSecurity.wpa3Personal =>
         (length >= 8 && length <= 63 && isAscii()) || (length == 64 && isHex()),
     };
   }
@@ -43,7 +45,8 @@ class WifiPasswordValidator {
           return l10n.invalidWepPassword;
         }
         break;
-      case WirelessSecurity.wpaWpa2Personal:
+      case WirelessSecurity.wpaPersonal:
+      case WirelessSecurity.wpa2Personal:
       case WirelessSecurity.wpa3Personal:
         if (!isValid(password, security)) {
           return l10n.invalidWpaPassword;

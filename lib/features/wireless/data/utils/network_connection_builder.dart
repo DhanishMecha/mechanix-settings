@@ -25,7 +25,9 @@ class NetworkConnectionBuilder {
         connection['802-11-wireless-security'] = wepMap;
         break;
 
-      case WirelessSecurity.wpaWpa2Personal:
+      // wpa-psk: NetworkManager also allows WPA3 (SAE) for it.
+      case WirelessSecurity.wpaPersonal:
+      case WirelessSecurity.wpa2Personal:
         final wpaMap = <String, DBusValue>{
           'key-mgmt': const DBusString('wpa-psk'),
         };

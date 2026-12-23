@@ -267,7 +267,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wpaPersonal => 'WPA Personal';
 
   @override
-  String get wpa2Personal => 'WPA & WPA2 Personal';
+  String get wpa2Personal => 'WPA2 Personal';
 
   @override
   String get wpa3Personal => 'WPA3 Personal';

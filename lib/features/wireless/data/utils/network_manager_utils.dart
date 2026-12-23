@@ -74,6 +74,47 @@ class NetworkManagerUtils {
     return parts[0] | (parts[1] << 8) | (parts[2] << 16) | (parts[3] << 24);
   }
 
+  /// Every `key-mgmt` a saved profile can use with [ap]: empty for an open
+  /// access point, `null` when its security is not one we can tell.
+  static Set<String>? keyMgmtsOfAccessPoint(NetworkManagerAccessPoint ap) {
+    final flags = {...ap.wpaFlags, ...ap.rsnFlags};
+
+    if (flags.isEmpty) {
+      // WEP has no WPA flags, only the privacy flag (static or dynamic WEP).
+      return ap.flags.contains(NetworkManagerWifiAccessPointFlag.privacy)
+          ? {'none', 'ieee8021x'}
+          : {};
+    }
+
+    final keyMgmts = {
+      if (flags.contains(
+        NetworkManagerWifiAccessPointSecurityFlag.keyManagementPsk,
+      ))
+        'wpa-psk',
+      if (flags.contains(
+        NetworkManagerWifiAccessPointSecurityFlag.keyManagementSae,
+      ))
+        'sae',
+      if (flags.contains(
+        NetworkManagerWifiAccessPointSecurityFlag.keyManagement802_1X,
+      ))
+        'wpa-eap',
+      if (flags.contains(
+        NetworkManagerWifiAccessPointSecurityFlag.keyManagementOwe,
+      ))
+        'owe',
+    };
+    // OWE transition mode (open and OWE side by side) or a key management
+    // this package does not decode (e.g. Suite B): leave the profile alone.
+    if (keyMgmts.isEmpty ||
+        flags.contains(
+          NetworkManagerWifiAccessPointSecurityFlag.keyManagementOweTm,
+        )) {
+      return null;
+    }
+    return keyMgmts;
+  }
+
   static String? keyMgmtFromAccessPoint(NetworkManagerAccessPoint? ap) {
     if (ap == null) return null;
 

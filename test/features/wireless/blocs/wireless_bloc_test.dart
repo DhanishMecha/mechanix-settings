@@ -20,13 +20,13 @@ void main() {
   final testWifiNetwork = const WifiNetwork(
     name: 'Test_WiFi',
     isConnected: false,
-    security: WirelessSecurity.wpaWpa2Personal,
+    security: WirelessSecurity.wpa2Personal,
   );
 
   final testConnectedWifiNetwork = const WifiNetwork(
     name: 'Test_WiFi_Connected',
     isConnected: true,
-    security: WirelessSecurity.wpaWpa2Personal,
+    security: WirelessSecurity.wpa2Personal,
   );
 
   setUpAll(() {
@@ -594,7 +594,7 @@ void main() {
         return WirelessBloc(wirelessRepository: mockWirelessRepository);
       },
       act: (bloc) => bloc.add(
-        const AddNetworkEvent('New_WiFi', WirelessSecurity.wpaWpa2Personal),
+        const AddNetworkEvent('New_WiFi', WirelessSecurity.wpa2Personal),
       ),
       expect: () => [
         isA<WirelessState>().having(
@@ -610,7 +610,7 @@ void main() {
         verify(
           () => mockWirelessRepository.addNetwork(
             'New_WiFi',
-            WirelessSecurity.wpaWpa2Personal,
+            WirelessSecurity.wpa2Personal,
           ),
         ).called(1);
       },
@@ -629,7 +629,7 @@ void main() {
       },
       seed: () => const WirelessState(isWirelessOn: true, savedNetworks: []),
       act: (bloc) => bloc.add(
-        const AddNetworkEvent('New_WiFi', WirelessSecurity.wpaWpa2Personal),
+        const AddNetworkEvent('New_WiFi', WirelessSecurity.wpa2Personal),
       ),
       expect: () => [
         const WirelessState(

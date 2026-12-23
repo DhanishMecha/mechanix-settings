@@ -41,7 +41,7 @@ const tConnectedNetwork = WifiNetwork(
   rawSignalStrength: 85,
   speedMbps: 300,
   frequency: 5180,
-  security: WirelessSecurity.wpaWpa2Personal,
+  security: WirelessSecurity.wpa2Personal,
   autoJoin: true,
   lowDataMode: false,
   wirelessAddress: 'AA:BB:CC:DD:EE:FF',
@@ -53,7 +53,7 @@ const tSavedNetwork = WifiNetwork(
   isSecured: true,
   signalLevel: 2,
   rawSignalStrength: 50,
-  security: WirelessSecurity.wpaWpa2Personal,
+  security: WirelessSecurity.wpa2Personal,
 );
 
 const tSecuredAvailableNetwork = WifiNetwork(
@@ -61,7 +61,7 @@ const tSecuredAvailableNetwork = WifiNetwork(
   isConnected: false,
   isSecured: true,
   signalLevel: 2,
-  security: WirelessSecurity.wpaWpa2Personal,
+  security: WirelessSecurity.wpa2Personal,
 );
 
 const tOpenAvailableNetwork = WifiNetwork(

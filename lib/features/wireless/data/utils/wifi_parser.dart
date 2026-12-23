@@ -157,6 +157,11 @@ class WifiParser {
     NetworkManagerSettingsConnection? connection,
     Map<String, Map<String, DBusValue>>? settings,
   }) {
+    // In range: show what the access point offers, so the label matches the
+    // router's own settings. Out of range, the saved profile decides.
+    final offered = ap == null ? null : _securityOffered(ap);
+    if (offered != null) return offered;
+
     if (settings != null) {
       final sec = settings['802-11-wireless-security'];
       if (sec != null) {
@@ -164,7 +169,7 @@ class WifiParser {
         if (keyMgmt == 'sae') {
           return WirelessSecurity.wpa3Personal;
         } else if (keyMgmt == 'wpa-psk') {
-          return WirelessSecurity.wpaWpa2Personal;
+          return WirelessSecurity.wpa2Personal;
         } else if (keyMgmt == 'owe') {
           return WirelessSecurity.enhancedOpen;
         } else if (keyMgmt == 'none') {
@@ -180,7 +185,7 @@ class WifiParser {
         if (keyMgmt == 'sae') {
           return WirelessSecurity.wpa3Personal;
         } else if (keyMgmt == 'wpa-psk') {
-          return WirelessSecurity.wpaWpa2Personal;
+          return WirelessSecurity.wpa2Personal;
         } else {
           return WirelessSecurity.wep;
         }
@@ -188,6 +193,26 @@ class WifiParser {
     }
 
     return WirelessSecurity.none;
+  }
+
+  /// The strongest security [ap] offers, which is also the one a connection
+  /// uses; `null` when we cannot tell or have no label for it (e.g.
+  /// enterprise).
+  static WirelessSecurity? _securityOffered(NetworkManagerAccessPoint ap) {
+    final keyMgmts = NetworkManagerUtils.keyMgmtsOfAccessPoint(ap);
+    if (keyMgmts == null) return null;
+    if (keyMgmts.isEmpty) return WirelessSecurity.none;
+
+    if (keyMgmts.contains('sae')) return WirelessSecurity.wpa3Personal;
+    if (keyMgmts.contains('wpa-psk')) {
+      // WPA2 is announced in the RSN flags; the first WPA only in the WPA ones.
+      return ap.rsnFlags.isEmpty
+          ? WirelessSecurity.wpaPersonal
+          : WirelessSecurity.wpa2Personal;
+    }
+    if (keyMgmts.contains('owe')) return WirelessSecurity.enhancedOpen;
+    if (keyMgmts.contains('none')) return WirelessSecurity.wep;
+    return null;
   }
 
   static bool parseAutoConnect(Map<String, Map<String, DBusValue>>? settings) {

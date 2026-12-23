@@ -577,7 +577,7 @@ abstract class AppLocalizations {
   /// No description provided for @wpa2Personal.
   ///
   /// In en, this message translates to:
-  /// **'WPA & WPA2 Personal'**
+  /// **'WPA2 Personal'**
   String get wpa2Personal;
 
   /// No description provided for @wpa3Personal.

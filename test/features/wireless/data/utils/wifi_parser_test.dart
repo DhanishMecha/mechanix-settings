@@ -1,0 +1,141 @@
+import 'package:dbus/dbus.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
+import 'package:mechanix_settings/features/wireless/data/utils/wifi_parser.dart';
+import 'package:mechanix_settings/l10n/app_localizations_en.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:nm/nm.dart';
+
+class MockAccessPoint extends Mock implements NetworkManagerAccessPoint {}
+
+const _psk = NetworkManagerWifiAccessPointSecurityFlag.keyManagementPsk;
+const _sae = NetworkManagerWifiAccessPointSecurityFlag.keyManagementSae;
+const _owe = NetworkManagerWifiAccessPointSecurityFlag.keyManagementOwe;
+
+/// An access point announcing [wpa] (WPA) and [rsn] (WPA2/WPA3) key
+/// managements, or WEP via [privacy].
+MockAccessPoint accessPoint({
+  List<NetworkManagerWifiAccessPointSecurityFlag> wpa = const [],
+  List<NetworkManagerWifiAccessPointSecurityFlag> rsn = const [],
+  bool privacy = false,
+}) {
+  final ap = MockAccessPoint();
+  when(() => ap.wpaFlags).thenReturn(wpa);
+  when(() => ap.rsnFlags).thenReturn(rsn);
+  when(
+    () => ap.flags,
+  ).thenReturn([if (privacy) NetworkManagerWifiAccessPointFlag.privacy]);
+  return ap;
+}
+
+/// Saved profile settings with [keyMgmt] (`null` = open).
+Map<String, Map<String, DBusValue>> saved(String? keyMgmt) => {
+  if (keyMgmt != null)
+    '802-11-wireless-security': {'key-mgmt': DBusString(keyMgmt)},
+};
+
+WirelessSecurity security({
+  NetworkManagerAccessPoint? ap,
+  Map<String, Map<String, DBusValue>>? settings,
+}) => WifiParser.parseSecurityType(name: 'Net', ap: ap, settings: settings);
+
+void main() {
+  // The strongest security the access point offers, which is also the one
+  // a connection uses.
+  group('parseSecurityType shows the strongest security offered', () {
+    test('WPA2/WPA3 access point, saved as WPA2: WPA3', () {
+      expect(
+        security(
+          ap: accessPoint(rsn: [_psk, _sae]),
+          settings: saved('wpa-psk'),
+        ),
+        WirelessSecurity.wpa3Personal,
+      );
+    });
+
+    test('WPA2/WPA3 access point, not saved: WPA3', () {
+      expect(
+        security(ap: accessPoint(rsn: [_psk, _sae])),
+        WirelessSecurity.wpa3Personal,
+      );
+    });
+
+    test('WPA3-only access point, saved as WPA2 before it changed: WPA3', () {
+      expect(
+        security(
+          ap: accessPoint(rsn: [_sae]),
+          settings: saved('wpa-psk'),
+        ),
+        WirelessSecurity.wpa3Personal,
+      );
+    });
+
+    test('WPA2-only access point: WPA2', () {
+      expect(
+        security(
+          ap: accessPoint(rsn: [_psk]),
+          settings: saved('wpa-psk'),
+        ),
+        WirelessSecurity.wpa2Personal,
+      );
+    });
+
+    test('WPA/WPA2 mixed access point: WPA2', () {
+      expect(
+        security(
+          ap: accessPoint(wpa: [_psk], rsn: [_psk]),
+        ),
+        WirelessSecurity.wpa2Personal,
+      );
+    });
+
+    test('WPA-only access point: WPA', () {
+      expect(
+        security(
+          ap: accessPoint(wpa: [_psk]),
+          settings: saved('wpa-psk'),
+        ),
+        WirelessSecurity.wpaPersonal,
+      );
+    });
+
+    test('WEP access point', () {
+      expect(
+        security(ap: accessPoint(privacy: true), settings: saved('none')),
+        WirelessSecurity.wep,
+      );
+    });
+
+    test('OWE access point', () {
+      expect(
+        security(
+          ap: accessPoint(rsn: [_owe]),
+          settings: saved('owe'),
+        ),
+        WirelessSecurity.enhancedOpen,
+      );
+    });
+
+    test('open access point', () {
+      expect(
+        security(ap: accessPoint(), settings: saved(null)),
+        WirelessSecurity.none,
+      );
+    });
+
+    test('out of range: the saved profile decides', () {
+      expect(
+        security(settings: saved('wpa-psk')),
+        WirelessSecurity.wpa2Personal,
+      );
+      expect(security(settings: saved('sae')), WirelessSecurity.wpa3Personal);
+    });
+  });
+
+  test('labels', () {
+    final l10n = AppLocalizationsEn();
+    expect(WirelessSecurity.wpaPersonal.label(l10n), 'WPA Personal');
+    expect(WirelessSecurity.wpa2Personal.label(l10n), 'WPA2 Personal');
+    expect(WirelessSecurity.wpa3Personal.label(l10n), 'WPA3 Personal');
+  });
+}

@@ -265,12 +265,25 @@ class WirelessRepositoryImpl implements WirelessRepository {
                     settings['wireless-security']?['key-mgmt'])
                 ?.toNative()
                 ?.toString();
-        final apSecured = ap.wpaFlags.isNotEmpty || ap.rsnFlags.isNotEmpty;
-        final currentKeyMgmt = apSecured
-            ? NetworkManagerUtils.keyMgmtFromAccessPoint(ap)
-            : null;
+        // `null` = we cannot tell the access point's security: keep the profile.
+        final supported = NetworkManagerUtils.keyMgmtsOfAccessPoint(ap);
+        final fits =
+            supported == null ||
+            (savedKeyMgmt == null
+                ? supported.isEmpty
+                : supported.contains(savedKeyMgmt));
+        // What to switch to: open, or one we can set up, WPA3 first.
+        // Enterprise and OWE need more than a key-mgmt, so those are left
+        // for NetworkManager to fail on rather than rewritten wrongly.
+        final currentKeyMgmt = supported == null || supported.isEmpty
+            ? null
+            : const [
+                'sae',
+                'wpa-psk',
+                'none',
+              ].firstWhereOrNull(supported.contains);
 
-        if (savedKeyMgmt != currentKeyMgmt) {
+        if (!fits && (supported.isEmpty || currentKeyMgmt != null)) {
           // The saved security cannot work with the access point any more.
           // Update the profile in place so IP/DNS customisations and the
           // autoconnect choice are kept. The secret is left out, so

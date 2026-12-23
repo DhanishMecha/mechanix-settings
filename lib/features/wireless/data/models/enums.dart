@@ -5,8 +5,11 @@ enum WirelessSecurity {
   none,
   wep,
 
-  /// WPA/WPA2-PSK
-  wpaWpa2Personal,
+  /// WPA-PSK, the first version of WPA
+  wpaPersonal,
+
+  /// WPA2-PSK
+  wpa2Personal,
 
   /// WPA3-Personal (SAE)
   wpa3Personal,
@@ -24,7 +27,10 @@ extension WirelessSecurityX on WirelessSecurity {
       case WirelessSecurity.wep:
         return l10n.wep;
 
-      case WirelessSecurity.wpaWpa2Personal:
+      case WirelessSecurity.wpaPersonal:
+        return l10n.wpaPersonal;
+
+      case WirelessSecurity.wpa2Personal:
         return l10n.wpa2Personal;
 
       case WirelessSecurity.wpa3Personal:
