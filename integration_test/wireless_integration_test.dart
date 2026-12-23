@@ -39,14 +39,14 @@ void main() {
       name: 'OfficeWifi_Connected',
       isConnected: true,
       signalLevel: 3,
-      security: WirelessSecurity.wpaWpa2Personal,
+      security: WirelessSecurity.wpa2Personal,
     );
 
     const tSavedNetwork = WifiNetwork(
       name: 'OfficeWifi_Saved',
       isConnected: false,
       signalLevel: 2,
-      security: WirelessSecurity.wpaWpa2Personal,
+      security: WirelessSecurity.wpa2Personal,
     );
 
     const tOpenNetwork = WifiNetwork(
@@ -60,7 +60,7 @@ void main() {
       name: 'Corporate_Secured',
       isConnected: false,
       signalLevel: 3,
-      security: WirelessSecurity.wpaWpa2Personal,
+      security: WirelessSecurity.wpa2Personal,
     );
 
     setUpAll(() {
@@ -294,7 +294,7 @@ void main() {
 
       // Verify Available networks section
       expect(find.byKey(const ValueKey('available_networks')), findsOneWidget);
-      expect(find.text(l10n.avaialableNetworks), findsOneWidget);
+      expect(find.text(l10n.availableNetworks), findsOneWidget);
       expect(find.text('Guest_Open'), findsOneWidget);
       expect(find.text('Corporate_Secured'), findsOneWidget);
 

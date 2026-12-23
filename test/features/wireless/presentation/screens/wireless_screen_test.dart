@@ -159,6 +159,70 @@ void main() {
       },
     );
 
+    testWidgets(
+      'shows snackbar on saveSettingsFailed error with network name',
+      (WidgetTester tester) async {
+        await pumpWithError(
+          tester,
+          const WirelessFailure(
+            type: WirelessErrorType.saveSettingsFailed,
+            data: {'networkName': 'HomeWifi'},
+          ),
+        );
+
+        final l10n = l10nOf(tester, find.byType(WirelessScreen));
+        expect(
+          find.text(l10n.saveSettingsFailedWithNetwork('HomeWifi')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'shows snackbar on saveSettingsFailed error without network name',
+      (WidgetTester tester) async {
+        await pumpWithError(
+          tester,
+          const WirelessFailure(type: WirelessErrorType.saveSettingsFailed),
+        );
+
+        final l10n = l10nOf(tester, find.byType(WirelessScreen));
+        expect(find.text(l10n.saveSettingsFailed), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'shows snackbar on forgetNetworkFailed error with network name',
+      (WidgetTester tester) async {
+        await pumpWithError(
+          tester,
+          const WirelessFailure(
+            type: WirelessErrorType.forgetNetworkFailed,
+            data: {'networkName': 'HomeWifi'},
+          ),
+        );
+
+        final l10n = l10nOf(tester, find.byType(WirelessScreen));
+        expect(
+          find.text(l10n.forgetNetworkFailedWithNetwork('HomeWifi')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'shows snackbar on forgetNetworkFailed error without network name',
+      (WidgetTester tester) async {
+        await pumpWithError(
+          tester,
+          const WirelessFailure(type: WirelessErrorType.forgetNetworkFailed),
+        );
+
+        final l10n = l10nOf(tester, find.byType(WirelessScreen));
+        expect(find.text(l10n.forgetNetworkFailed), findsOneWidget);
+      },
+    );
+
     testWidgets('does not show a snackbar when state has no error', (
       WidgetTester tester,
     ) async {

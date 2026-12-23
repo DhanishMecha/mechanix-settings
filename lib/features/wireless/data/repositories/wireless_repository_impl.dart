@@ -472,8 +472,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
         await cn.update(updatedSettings);
         return;
       }
+      throw StateError('No saved profile for "${updatedNetwork.name}"');
     } catch (e, stackTrace) {
       AppLogger.e('Failed to update network settings: $e\n$stackTrace');
+      rethrow;
     }
   }
 
@@ -540,7 +542,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
         if (!_hasIpv4SettingsChanged(oldIpv4Settings, ipv4)) {
           AppLogger.i("IP settings did not change. Skipping update.");
-          break;
+          return;
         }
 
         await cn.update(updatedSettings);
@@ -561,10 +563,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
           await _client.activateConnection(connection: cn, device: wifiDevice);
         }
 
-        break;
+        return;
       }
+      throw StateError('No saved profile for "${network.name}"');
     } catch (e) {
       AppLogger.e("Failed to update IP settings: $e");
+      rethrow;
     }
   }
 
@@ -643,10 +647,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
           await _client.activateConnection(connection: cn, device: wifiDevice);
         }
 
-        break;
+        return;
       }
+      throw StateError('No saved profile for "${network.name}"');
     } catch (e) {
       AppLogger.e("Failed to update IPv6 settings: $e");
+      rethrow;
     }
   }
 
@@ -702,7 +708,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
               if (!_hasDnsSettingsChanged(oldIpv4, ipv4Map, dnsConfigType)) {
                 AppLogger.i("DNS settings did not change. Skipping update.");
-                break;
+                return;
               }
 
               await cn.update(updatedSettings);
@@ -743,13 +749,15 @@ class WirelessRepositoryImpl implements WirelessRepository {
               verify['ipv4']?.forEach((key, value) {
                 AppLogger.i("$key = ${value.toNative()}");
               });
-              break;
+              return;
             }
           }
         }
       }
+      throw StateError('No saved profile for "${network.name}"');
     } catch (e) {
       AppLogger.e('Failed to update DNS settings: $e');
+      rethrow;
     }
   }
 
@@ -789,6 +797,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
             await cn.delete();
           } catch (e) {
             AppLogger.e('Failed to delete saved network: $e');
+            rethrow;
           }
         }
       }

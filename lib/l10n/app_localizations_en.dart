@@ -519,6 +519,22 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get saveSettingsFailed => 'Failed to save settings';
+
+  @override
+  String saveSettingsFailedWithNetwork(String networkName) {
+    return 'Failed to save settings for $networkName';
+  }
+
+  @override
+  String get forgetNetworkFailed => 'Failed to forget network';
+
+  @override
+  String forgetNetworkFailedWithNetwork(String networkName) {
+    return 'Failed to forget $networkName';
+  }
+
+  @override
   String get deviceDiscoverable => 'Device discoverable';
 
   @override

@@ -303,6 +303,24 @@
       }
     }
   },
+  "saveSettingsFailed": "Failed to save settings",
+  "saveSettingsFailedWithNetwork": "Failed to save settings for {networkName}",
+  "@saveSettingsFailedWithNetwork": {
+    "placeholders": {
+      "networkName": {
+        "type": "String"
+      }
+    }
+  },
+  "forgetNetworkFailed": "Failed to forget network",
+  "forgetNetworkFailedWithNetwork": "Failed to forget {networkName}",
+  "@forgetNetworkFailedWithNetwork": {
+    "placeholders": {
+      "networkName": {
+        "type": "String"
+      }
+    }
+  },
   "deviceDiscoverable": "Device discoverable",
   "bluetoothConnectionFailed": "Failed to connect to Bluetooth device",
   "bluetoothConnectionFailedWithName": "Failed to connect to {deviceName}",

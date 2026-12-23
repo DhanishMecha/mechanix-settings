@@ -875,6 +875,135 @@ void main() {
     );
   });
 
+  // A change that fails is reported with the network's name, so the screen
+  // can tell the user; nothing is reported when it succeeds.
+  group('failed changes are reported', () {
+    final boom = Exception('NetworkManager refused');
+
+    WirelessBloc buildBloc() {
+      mockWirelessRepository = MockWirelessRepository();
+      setupDefaultMocks(mockWirelessRepository);
+      stubWirelessActiveDefaults(mockWirelessRepository);
+      final repo = mockWirelessRepository;
+      when(() => repo.updateNetwork(any())).thenThrow(boom);
+      when(
+        () => repo.updateIPSettings(
+          any(),
+          any(),
+          any(that: anything),
+          any(that: anything),
+          any(that: anything),
+        ),
+      ).thenThrow(boom);
+      when(
+        () => repo.updateIPv6Settings(
+          any(),
+          any(),
+          any(that: anything),
+          any(that: anything),
+          any(that: anything),
+        ),
+      ).thenThrow(boom);
+      when(
+        () => repo.updateDNSSettings(
+          any(),
+          any(),
+          any(that: anything),
+          any(that: anything),
+        ),
+      ).thenThrow(boom);
+      when(() => repo.forgetNetwork(any())).thenThrow(boom);
+      return WirelessBloc(wirelessRepository: repo);
+    }
+
+    Matcher failedWith(WirelessErrorType type) => isA<WirelessState>()
+        .having((s) => s.error?.type, 'error type', type)
+        .having((s) => s.error?.data, 'error data', {
+          'networkName': 'Test_WiFi',
+        });
+
+    const seed = WirelessState(isWirelessOn: true);
+
+    blocTest<WirelessBloc, WirelessState>(
+      'UpdateNetworkSettingsEvent',
+      build: buildBloc,
+      seed: () => seed,
+      act: (bloc) => bloc.add(UpdateNetworkSettingsEvent(testWifiNetwork)),
+      expect: () => [failedWith(WirelessErrorType.saveSettingsFailed)],
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'UpdateIPSettingsEvent',
+      build: buildBloc,
+      seed: () => seed,
+      act: (bloc) => bloc.add(
+        UpdateIPSettingsEvent(
+          network: testWifiNetwork,
+          ipConfigType: IPv4ConfigType.manual,
+          ipAddress: '192.168.1.100',
+          subnetMask: '255.255.255.0',
+          router: '192.168.1.1',
+        ),
+      ),
+      expect: () => [failedWith(WirelessErrorType.saveSettingsFailed)],
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'UpdateIPv6SettingsEvent',
+      build: buildBloc,
+      seed: () => seed,
+      act: (bloc) => bloc.add(
+        UpdateIPv6SettingsEvent(
+          network: testWifiNetwork,
+          ipv6ConfigType: IPv6ConfigType.manual,
+          ipv6Address: '2001:db8::100',
+          ipv6Prefix: 64,
+          ipv6Gateway: '2001:db8::1',
+        ),
+      ),
+      expect: () => [failedWith(WirelessErrorType.saveSettingsFailed)],
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'UpdateDNSSettingsEvent',
+      build: buildBloc,
+      seed: () => seed,
+      act: (bloc) => bloc.add(
+        UpdateDNSSettingsEvent(
+          network: testWifiNetwork,
+          dnsConfigType: DNSConfigType.manual,
+          dnsServers: const ['8.8.8.8'],
+          dnsSearchDomains: const ['local'],
+        ),
+      ),
+      expect: () => [failedWith(WirelessErrorType.saveSettingsFailed)],
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'ForgetNetworkEvent',
+      build: buildBloc,
+      seed: () => seed,
+      act: (bloc) => bloc.add(ForgetNetworkEvent(testWifiNetwork)),
+      expect: () => [failedWith(WirelessErrorType.forgetNetworkFailed)],
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'the same failure twice is reported twice',
+      build: buildBloc,
+      seed: () => seed,
+      act: (bloc) async {
+        bloc.add(UpdateNetworkSettingsEvent(testWifiNetwork));
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(UpdateNetworkSettingsEvent(testWifiNetwork));
+      },
+      expect: () => [
+        failedWith(WirelessErrorType.saveSettingsFailed),
+        isA<WirelessState>().having((s) => s.error, 'error', isNull),
+        failedWith(WirelessErrorType.saveSettingsFailed),
+      ],
+    );
+  });
+
   group('Network Change Logging', () {
     blocTest<WirelessBloc, WirelessState>(
       'logs when network appears and when network goes away',

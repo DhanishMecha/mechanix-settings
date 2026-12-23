@@ -82,6 +82,20 @@ class _WirelessScreenState extends State<WirelessScreen> {
                   message = l10n.addNetworkFailed;
                 }
                 break;
+              case WirelessErrorType.saveSettingsFailed:
+                if (networkName != null) {
+                  message = l10n.saveSettingsFailedWithNetwork(networkName);
+                } else {
+                  message = l10n.saveSettingsFailed;
+                }
+                break;
+              case WirelessErrorType.forgetNetworkFailed:
+                if (networkName != null) {
+                  message = l10n.forgetNetworkFailedWithNetwork(networkName);
+                } else {
+                  message = l10n.forgetNetworkFailed;
+                }
+                break;
             }
 
             MechanixSnackbar.text(

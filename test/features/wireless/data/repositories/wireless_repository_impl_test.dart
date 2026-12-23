@@ -1136,6 +1136,113 @@ void main() {
     });
   });
 
+  // A change that does not happen must fail, so the screen can say so.
+  group('failed changes are reported', () {
+    late MockNetworkManagerSettingsConnection home;
+
+    setUp(() {
+      home = MockNetworkManagerSettingsConnection();
+      when(() => home.unsaved).thenReturn(false);
+      when(() => home.getSettings()).thenAnswer(
+        (_) async => {
+          'connection': {'id': const DBusString('Home')},
+          '802-11-wireless': wirelessFor('Home'),
+          'ipv4': {},
+          'ipv6': {},
+        },
+      );
+      when(
+        () => home.update(any()),
+      ).thenThrow(Exception('NetworkManager refused'));
+      when(() => home.delete()).thenThrow(Exception('NetworkManager refused'));
+      when(() => mockSettings.connections).thenReturn([home]);
+    });
+
+    const homeNetwork = WifiNetwork(name: 'Home');
+
+    test('updateNetwork', () {
+      expect(repository.updateNetwork(homeNetwork), throwsException);
+    });
+
+    test('updateIPSettings', () {
+      expect(
+        repository.updateIPSettings(
+          homeNetwork,
+          IPv4ConfigType.manual,
+          '192.168.1.20',
+          '255.255.255.0',
+          '192.168.1.1',
+        ),
+        throwsException,
+      );
+    });
+
+    test('updateIPSettings with an invalid subnet mask', () {
+      expect(
+        repository.updateIPSettings(
+          homeNetwork,
+          IPv4ConfigType.manual,
+          '192.168.1.20',
+          '255.0.255.0',
+          '192.168.1.1',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('updateIPv6Settings', () {
+      expect(
+        repository.updateIPv6Settings(
+          homeNetwork,
+          IPv6ConfigType.manual,
+          '2001:db8::1',
+          64,
+          '2001:db8::fe',
+        ),
+        throwsException,
+      );
+    });
+
+    test('updateDNSSettings', () {
+      expect(
+        repository.updateDNSSettings(
+          homeNetwork,
+          DNSConfigType.manual,
+          ['8.8.8.8'],
+          ['local'],
+        ),
+        throwsException,
+      );
+    });
+
+    test('forgetNetwork', () {
+      expect(repository.forgetNetwork(homeNetwork), throwsException);
+    });
+
+    test('a change to a network with no saved profile', () {
+      const gone = WifiNetwork(name: 'Gone');
+      expect(repository.updateNetwork(gone), throwsStateError);
+      expect(
+        repository.updateIPSettings(gone, IPv4ConfigType.automatic, '', '', ''),
+        throwsStateError,
+      );
+      expect(
+        repository.updateIPv6Settings(
+          gone,
+          IPv6ConfigType.automatic,
+          '',
+          0,
+          '',
+        ),
+        throwsStateError,
+      );
+      expect(
+        repository.updateDNSSettings(gone, DNSConfigType.automatic, [], []),
+        throwsStateError,
+      );
+    });
+  });
+
   group('Captive Portal', () {
     test(
       'isCaptivePortal returns false if connectivity state is not portal',

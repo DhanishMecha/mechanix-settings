@@ -1030,6 +1030,30 @@ abstract class AppLocalizations {
   /// **'Failed to add network {networkName}'**
   String addNetworkFailedWithNetwork(String networkName);
 
+  /// No description provided for @saveSettingsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save settings'**
+  String get saveSettingsFailed;
+
+  /// No description provided for @saveSettingsFailedWithNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save settings for {networkName}'**
+  String saveSettingsFailedWithNetwork(String networkName);
+
+  /// No description provided for @forgetNetworkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to forget network'**
+  String get forgetNetworkFailed;
+
+  /// No description provided for @forgetNetworkFailedWithNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to forget {networkName}'**
+  String forgetNetworkFailedWithNetwork(String networkName);
+
   /// No description provided for @deviceDiscoverable.
   ///
   /// In en, this message translates to:

@@ -482,6 +482,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     UpdateNetworkSettingsEvent event,
     Emitter<WirelessState> emit,
   ) async {
+    // Clears an earlier failure, so the same failure again is shown again.
+    if (state.error != null) emit(state.copyWith(error: null));
     try {
       await wirelessRepository.updateNetwork(event.network);
       final lists = await _readNetworkLists();
@@ -495,6 +497,15 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       );
     } catch (e, stackTrace) {
       AppLogger.e('Failed to update network settings: $e', stack: stackTrace);
+      emit(
+        state.copyWith(
+          error: WirelessFailure(
+            type: WirelessErrorType.saveSettingsFailed,
+            message: e.toString(),
+            data: {'networkName': event.network.name},
+          ),
+        ),
+      );
     }
   }
 
@@ -503,6 +514,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     UpdateIPSettingsEvent event,
     Emitter<WirelessState> emit,
   ) async {
+    // Clears an earlier failure, so the same failure again is shown again.
+    if (state.error != null) emit(state.copyWith(error: null));
     try {
       await wirelessRepository.updateIPSettings(
         event.network,
@@ -523,6 +536,15 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       );
     } catch (e, stackTrace) {
       AppLogger.e('Failed to update IP settings: $e', stack: stackTrace);
+      emit(
+        state.copyWith(
+          error: WirelessFailure(
+            type: WirelessErrorType.saveSettingsFailed,
+            message: e.toString(),
+            data: {'networkName': event.network.name},
+          ),
+        ),
+      );
     }
   }
 
@@ -531,6 +553,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     UpdateIPv6SettingsEvent event,
     Emitter<WirelessState> emit,
   ) async {
+    // Clears an earlier failure, so the same failure again is shown again.
+    if (state.error != null) emit(state.copyWith(error: null));
     try {
       await wirelessRepository.updateIPv6Settings(
         event.network,
@@ -551,6 +575,15 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       );
     } catch (e, stackTrace) {
       AppLogger.e('Failed to update IPv6 settings: $e', stack: stackTrace);
+      emit(
+        state.copyWith(
+          error: WirelessFailure(
+            type: WirelessErrorType.saveSettingsFailed,
+            message: e.toString(),
+            data: {'networkName': event.network.name},
+          ),
+        ),
+      );
     }
   }
 
@@ -559,6 +592,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     UpdateDNSSettingsEvent event,
     Emitter<WirelessState> emit,
   ) async {
+    // Clears an earlier failure, so the same failure again is shown again.
+    if (state.error != null) emit(state.copyWith(error: null));
     try {
       await wirelessRepository.updateDNSSettings(
         event.network,
@@ -578,6 +613,15 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       );
     } catch (e, stackTrace) {
       AppLogger.e('Failed to update DNS settings: $e', stack: stackTrace);
+      emit(
+        state.copyWith(
+          error: WirelessFailure(
+            type: WirelessErrorType.saveSettingsFailed,
+            message: e.toString(),
+            data: {'networkName': event.network.name},
+          ),
+        ),
+      );
     }
   }
 
@@ -586,6 +630,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     ForgetNetworkEvent event,
     Emitter<WirelessState> emit,
   ) async {
+    // Clears an earlier failure, so the same failure again is shown again.
+    if (state.error != null) emit(state.copyWith(error: null));
     try {
       await wirelessRepository.forgetNetwork(event.network);
       final lists = await _readNetworkLists();
@@ -606,6 +652,15 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       );
     } catch (e, stackTrace) {
       AppLogger.e('Failed to forget network: $e', stack: stackTrace);
+      emit(
+        state.copyWith(
+          error: WirelessFailure(
+            type: WirelessErrorType.forgetNetworkFailed,
+            message: e.toString(),
+            data: {'networkName': event.network.name},
+          ),
+        ),
+      );
     }
   }
 
