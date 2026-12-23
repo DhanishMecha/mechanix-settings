@@ -911,8 +911,13 @@ void main() {
     late MockNetworkManagerSettingsConnection connection;
     late MockNetworkManagerActiveConnection active;
 
-    /// The connected profile "Home", with [ip] saved under [key].
-    void savedIp(String key, Map<String, DBusValue> ip) {
+    /// The connected profile "Home", with [ip] saved under [key], and [ipv6]
+    /// when given.
+    void savedIp(
+      String key,
+      Map<String, DBusValue> ip, {
+      Map<String, DBusValue>? ipv6,
+    }) {
       connection = MockNetworkManagerSettingsConnection();
       active = MockNetworkManagerActiveConnection();
       when(() => mockWifiDevice.activeConnection).thenReturn(active);
@@ -923,6 +928,7 @@ void main() {
           'connection': {'id': const DBusString('Home')},
           '802-11-wireless': wirelessFor('Home'),
           key: ip,
+          'ipv6': ?ipv6,
         },
       );
       when(() => connection.update(any())).thenAnswer((_) async {});
@@ -1120,6 +1126,95 @@ void main() {
       verify(() => mockClient.deactivateConnection(active)).called(1);
     });
 
+    // 2606:4700:4700::1111
+    final cloudflareV6 = DBusArray.byte([
+      0x26,
+      0x06,
+      0x47,
+      0,
+      0x47,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0x11,
+      0x11,
+    ]);
+
+    void stubDnsReconnect() => when(
+      () => mockClient.activateConnection(
+        connection: connection,
+        device: mockWifiDevice,
+        accessPoint: any(named: 'accessPoint'),
+      ),
+    ).thenAnswer((_) async => active);
+
+    Future<void> saveDns(DNSConfigType type, List<String> servers) => repository
+        .updateDNSSettings(const WifiNetwork(name: 'Home'), type, servers, []);
+
+    Map<String, Map<String, DBusValue>> savedSettings() =>
+        verify(() => connection.update(captureAny())).captured.single
+            as Map<String, Map<String, DBusValue>>;
+
+    test('IPv6 DNS servers are saved in the IPv6 settings', () async {
+      savedIp('ipv4', automatic('au'), ipv6: automatic('(ayuay)'));
+      stubDnsReconnect();
+
+      await saveDns(DNSConfigType.manual, ['1.1.1.1', '2606:4700:4700::1111']);
+
+      final settings = savedSettings();
+      expect(
+        settings['ipv4']!['dns'],
+        DBusArray.uint32([NetworkManagerUtils.ipv4ToUint32('1.1.1.1')]),
+      );
+      expect(
+        settings['ipv6']!['dns'],
+        DBusArray(DBusSignature('ay'), [cloudflareV6]),
+      );
+      expect(settings['ipv6']!['ignore-auto-dns'], const DBusBoolean(true));
+    });
+
+    test('the same IPv6 DNS servers are not saved again', () async {
+      savedIp(
+        'ipv4',
+        manualDns(['1.1.1.1']),
+        ipv6: {
+          ...automatic('(ayuay)'),
+          'ignore-auto-dns': const DBusBoolean(true),
+          'dns': DBusArray(DBusSignature('ay'), [cloudflareV6]),
+        },
+      );
+
+      await saveDns(DNSConfigType.manual, ['1.1.1.1', '2606:4700:4700::1111']);
+
+      verifyNever(() => connection.update(any()));
+      verifyNever(() => mockClient.deactivateConnection(active));
+    });
+
+    test('automatic DNS clears the IPv6 DNS servers', () async {
+      savedIp(
+        'ipv4',
+        manualDns(['1.1.1.1']),
+        ipv6: {
+          ...automatic('(ayuay)'),
+          'ignore-auto-dns': const DBusBoolean(true),
+          'dns': DBusArray(DBusSignature('ay'), [cloudflareV6]),
+        },
+      );
+      stubDnsReconnect();
+
+      await saveDns(DNSConfigType.automatic, []);
+
+      final ipv6 = savedSettings()['ipv6']!;
+      expect(ipv6.containsKey('dns'), isFalse);
+      expect(ipv6['ignore-auto-dns'], const DBusBoolean(false));
+    });
+
     test('a changed prefix is saved and applied', () async {
       savedIp('ipv6', manual(prefix: 48));
 
@@ -1274,14 +1369,20 @@ void main() {
     late MockNetworkManagerSettingsConnection other;
     late MockNetworkManagerSettingsConnection current;
 
-    MockNetworkManagerSettingsConnection profile(String id) {
+    /// A profile of "Home" named [id], with manual [dns] when given.
+    MockNetworkManagerSettingsConnection profile(String id, {String? dns}) {
       final connection = MockNetworkManagerSettingsConnection();
       when(() => connection.unsaved).thenReturn(false);
       when(() => connection.getSettings()).thenAnswer(
         (_) async => {
           'connection': {'id': DBusString(id)},
           '802-11-wireless': wirelessFor('Home'),
-          'ipv4': {},
+          'ipv4': {
+            if (dns != null) ...{
+              'ignore-auto-dns': const DBusBoolean(true),
+              'dns': DBusArray.uint32([NetworkManagerUtils.ipv4ToUint32(dns)]),
+            },
+          },
           'ipv6': {},
         },
       );
@@ -1309,6 +1410,33 @@ void main() {
           accessPoint: any(named: 'accessPoint'),
         ),
       ).thenAnswer((_) async => active);
+    });
+
+    test('the list shows the connected profile, wherever it is '
+        'listed', () async {
+      // As NetworkManager lists them: the connected profile first.
+      current = profile('Home', dns: '1.1.1.1');
+      other = profile('Home 2', dns: '10.10.10.10');
+      when(() => mockSettings.connections).thenReturn([current, other]);
+      when(
+        () => mockWifiDevice.activeConnection!.connection,
+      ).thenReturn(current);
+
+      // Both profiles are for the access point the device is on.
+      final homeAp = MockNetworkManagerAccessPoint();
+      when(() => homeAp.ssid).thenReturn(utf8.encode('Home'));
+      when(() => homeAp.wpaFlags).thenReturn([]);
+      when(() => homeAp.rsnFlags).thenReturn([]);
+      when(() => homeAp.flags).thenReturn([]);
+      when(() => homeAp.strength).thenReturn(80);
+      when(() => homeAp.frequency).thenReturn(2412);
+      when(() => mockWireless.accessPoints).thenReturn([homeAp]);
+      when(() => mockWireless.activeAccessPoint).thenReturn(homeAp);
+      when(() => mockWireless.bitrate).thenReturn(0);
+
+      final saved = await repository.getSavedNetworks();
+
+      expect(saved.single.dnsServers, ['1.1.1.1']);
     });
 
     void verifyEditedCurrent() {

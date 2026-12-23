@@ -138,6 +138,22 @@ class WifiParser {
               .map((child) => child.toNative().toString())
               .toList();
         }
+
+        // IPv6 servers are kept in the IPv6 settings.
+        final dns6 = settings?['ipv6']?['dns'];
+
+        if (dns6 is DBusArray) {
+          dnsServers = [
+            ...dnsServers,
+            for (final address in dns6.children.whereType<DBusArray>())
+              NetworkManagerUtils.bytesToIpv6(
+                address.children
+                    .whereType<DBusByte>()
+                    .map((b) => b.value)
+                    .toList(),
+              ),
+          ];
+        }
       }
     } catch (e, stack) {
       AppLogger.e('Failed to parse IPv4 settings.', error: e, stack: stack);

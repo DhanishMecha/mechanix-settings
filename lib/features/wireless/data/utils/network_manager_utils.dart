@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:nm/nm.dart';
 
 class NetworkManagerUtils {
@@ -73,6 +76,16 @@ class NetworkManagerUtils {
 
     return parts[0] | (parts[1] << 8) | (parts[2] << 16) | (parts[3] << 24);
   }
+
+  /// An IPv6 address as the 16 bytes NetworkManager stores.
+  static List<int> ipv6ToBytes(String ip) =>
+      InternetAddress(ip, type: InternetAddressType.IPv6).rawAddress;
+
+  /// The IPv6 address NetworkManager stores as 16 [bytes].
+  static String bytesToIpv6(List<int> bytes) => InternetAddress.fromRawAddress(
+    Uint8List.fromList(bytes),
+    type: InternetAddressType.IPv6,
+  ).address;
 
   /// Every `key-mgmt` a saved profile can use with [ap]: empty for an open
   /// access point, `null` when its security is not one we can tell.

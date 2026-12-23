@@ -160,4 +160,42 @@ void main() {
     expect(WirelessSecurity.wpa2Personal.label(l10n), 'WPA2 Personal');
     expect(WirelessSecurity.wpa3Personal.label(l10n), 'WPA3 Personal');
   });
+
+  test('manual DNS lists the IPv6 servers after the IPv4 ones', () {
+    final result = WifiParser.parseIPv4Settings({
+      'ipv4': {
+        'method': const DBusString('auto'),
+        'ignore-auto-dns': const DBusBoolean(true),
+        // 1.1.1.1, in network byte order.
+        'dns': DBusArray.uint32([0x01010101]),
+      },
+      'ipv6': {
+        'method': const DBusString('auto'),
+        'ignore-auto-dns': const DBusBoolean(true),
+        'dns': DBusArray(DBusSignature('ay'), [
+          DBusArray.byte([
+            0x26,
+            0x06,
+            0x47,
+            0,
+            0x47,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x11,
+            0x11,
+          ]),
+        ]),
+      },
+    });
+
+    expect(result.dnsConfigType, DNSConfigType.manual);
+    expect(result.dnsServers, ['1.1.1.1', '2606:4700:4700::1111']);
+  });
 }

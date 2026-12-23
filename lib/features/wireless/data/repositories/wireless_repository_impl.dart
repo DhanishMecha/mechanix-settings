@@ -137,13 +137,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
             connectionSettings: settings,
           );
 
-          // Prefer the currently active/connected network profile in case of duplicate SSIDs
-          if (!networks.containsKey(ssid)) {
+          // A network saved twice shows the profile the device is on, which
+          // is the one edits change. Every copy counts as connected (that
+          // goes by SSID), so this asks for the device's active profile.
+          if (!networks.containsKey(ssid) ||
+              (wifiDevice != null && _isActiveOn(wifiDevice, connection))) {
             networks[ssid] = network;
-          } else {
-            if (network.isConnected) {
-              networks[ssid] = network;
-            }
           }
         } catch (e) {
           AppLogger.e("Error reading connection: $e");
@@ -709,9 +708,39 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
               updatedSettings['ipv4'] = ipv4Map;
 
+              // IPv6 servers are kept in the IPv6 settings.
+              final ipv6Servers = dnsConfigType == DNSConfigType.manual
+                  ? dnsServers.where((s) => s.contains(':')).toList()
+                  : const <String>[];
+              final oldIpv6 = settings['ipv6'];
+              final ipv6Map = Map<String, DBusValue>.from(oldIpv6 ?? {});
+              if (ipv6Servers.isNotEmpty) {
+                ipv6Map['ignore-auto-dns'] = const DBusBoolean(true);
+                ipv6Map['dns'] = DBusArray(
+                  DBusSignature('ay'),
+                  ipv6Servers
+                      .map(
+                        (s) =>
+                            DBusArray.byte(NetworkManagerUtils.ipv6ToBytes(s)),
+                      )
+                      .toList(),
+                );
+              } else {
+                ipv6Map.remove('dns');
+                ipv6Map['ignore-auto-dns'] = const DBusBoolean(false);
+              }
+              if (oldIpv6 != null || ipv6Servers.isNotEmpty) {
+                updatedSettings['ipv6'] = ipv6Map;
+              }
+
               final oldIpv4 = settings["ipv4"] ?? {};
 
-              if (!_hasDnsSettingsChanged(oldIpv4, ipv4Map, dnsConfigType)) {
+              if (!_hasDnsSettingsChanged(oldIpv4, ipv4Map, dnsConfigType) &&
+                  !_hasDnsSettingsChanged(
+                    oldIpv6 ?? {},
+                    updatedSettings['ipv6'] ?? {},
+                    dnsConfigType,
+                  )) {
                 AppLogger.i("DNS settings did not change. Skipping update.");
                 return;
               }
@@ -1260,20 +1289,11 @@ class WirelessRepositoryImpl implements WirelessRepository {
       return true;
     }
 
-    final existing = existingList?.toList() ?? const [];
-    final updated = updatedList?.toList() ?? const [];
-
-    if (existing.length != updated.length) {
-      return true;
-    }
-
-    for (var index = 0; index < existing.length; index++) {
-      if (existing[index] != updated[index]) {
-        return true;
-      }
-    }
-
-    return false;
+    // Deep: an IPv6 server is itself a list of bytes.
+    return !const DeepCollectionEquality().equals(
+      existingList?.toList() ?? const [],
+      updatedList?.toList() ?? const [],
+    );
   }
 
   /// Returns true if DNS configuration has changed.
