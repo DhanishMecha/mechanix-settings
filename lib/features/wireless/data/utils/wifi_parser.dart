@@ -191,6 +191,8 @@ class WifiParser {
           return WirelessSecurity.wpa2Personal;
         } else if (keyMgmt == 'owe') {
           return WirelessSecurity.enhancedOpen;
+        } else if (keyMgmt == 'wpa-eap') {
+          return WirelessSecurity.enterprise;
         } else if (keyMgmt == 'none') {
           return WirelessSecurity.wep;
         }
@@ -215,8 +217,7 @@ class WifiParser {
   }
 
   /// The strongest security [ap] offers, which is also the one a connection
-  /// uses; `null` when we cannot tell or have no label for it (e.g.
-  /// enterprise).
+  /// uses; `null` when we cannot tell.
   static WirelessSecurity? _securityOffered(NetworkManagerAccessPoint ap) {
     final keyMgmts = NetworkManagerUtils.keyMgmtsOfAccessPoint(ap);
     if (keyMgmts == null) return null;
@@ -230,6 +231,7 @@ class WifiParser {
           : WirelessSecurity.wpa2Personal;
     }
     if (keyMgmts.contains('owe')) return WirelessSecurity.enhancedOpen;
+    if (keyMgmts.contains('wpa-eap')) return WirelessSecurity.enterprise;
     if (keyMgmts.contains('none')) return WirelessSecurity.wep;
     return null;
   }

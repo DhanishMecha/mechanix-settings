@@ -54,6 +54,11 @@ class NetworkConnectionBuilder {
           'key-mgmt': const DBusString('owe'),
         };
         break;
+
+      // Needs 802.1X settings (EAP method, identity, certificates) that this
+      // app does not ask for; Add Network does not offer it.
+      case WirelessSecurity.enterprise:
+        throw UnsupportedError('Enterprise networks cannot be added here');
     }
   }
 }

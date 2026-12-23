@@ -11,6 +11,7 @@ class MockAccessPoint extends Mock implements NetworkManagerAccessPoint {}
 const _psk = NetworkManagerWifiAccessPointSecurityFlag.keyManagementPsk;
 const _sae = NetworkManagerWifiAccessPointSecurityFlag.keyManagementSae;
 const _owe = NetworkManagerWifiAccessPointSecurityFlag.keyManagementOwe;
+const _eap = NetworkManagerWifiAccessPointSecurityFlag.keyManagement802_1X;
 
 /// An access point announcing [wpa] (WPA) and [rsn] (WPA2/WPA3) key
 /// managements, or WEP via [privacy].
@@ -116,6 +117,27 @@ void main() {
       );
     });
 
+    test('enterprise access point, not saved', () {
+      expect(
+        security(ap: accessPoint(rsn: [_eap])),
+        WirelessSecurity.enterprise,
+      );
+      expect(
+        security(ap: accessPoint(wpa: [_eap])),
+        WirelessSecurity.enterprise,
+      );
+    });
+
+    test('enterprise access point, saved', () {
+      expect(
+        security(
+          ap: accessPoint(rsn: [_eap]),
+          settings: saved('wpa-eap'),
+        ),
+        WirelessSecurity.enterprise,
+      );
+    });
+
     test('open access point', () {
       expect(
         security(ap: accessPoint(), settings: saved(null)),
@@ -129,6 +151,7 @@ void main() {
         WirelessSecurity.wpa2Personal,
       );
       expect(security(settings: saved('sae')), WirelessSecurity.wpa3Personal);
+      expect(security(settings: saved('wpa-eap')), WirelessSecurity.enterprise);
     });
   });
 
@@ -149,6 +172,10 @@ void main() {
       expect(await secured(accessPoint(wpa: [_psk])), isTrue);
     });
 
+    test('enterprise', () async {
+      expect(await secured(accessPoint(rsn: [_eap])), isTrue);
+    });
+
     test('open', () async {
       expect(await secured(accessPoint()), isFalse);
     });
@@ -159,6 +186,7 @@ void main() {
     expect(WirelessSecurity.wpaPersonal.label(l10n), 'WPA Personal');
     expect(WirelessSecurity.wpa2Personal.label(l10n), 'WPA2 Personal');
     expect(WirelessSecurity.wpa3Personal.label(l10n), 'WPA3 Personal');
+    expect(WirelessSecurity.enterprise.label(l10n), 'Enterprise');
   });
 
   test('manual DNS lists the IPv6 servers after the IPv4 ones', () {

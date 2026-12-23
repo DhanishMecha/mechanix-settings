@@ -15,7 +15,10 @@ class WifiPasswordValidator {
     bool isHex() => _hexPattern.hasMatch(password);
 
     return switch (security ?? WirelessSecurity.wpa2Personal) {
-      WirelessSecurity.none || WirelessSecurity.enhancedOpen => true,
+      // Enterprise: NetworkManager checks the credentials.
+      WirelessSecurity.none ||
+      WirelessSecurity.enhancedOpen ||
+      WirelessSecurity.enterprise => true,
 
       // 5 or 13 ASCII chars (40/104-bit key), or 10 or 26 hex digits
       WirelessSecurity.wep =>

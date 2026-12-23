@@ -592,6 +592,12 @@ abstract class AppLocalizations {
   /// **'Enhanced Open'**
   String get enhancedOpen;
 
+  /// No description provided for @enterprise.
+  ///
+  /// In en, this message translates to:
+  /// **'Enterprise'**
+  String get enterprise;
+
   /// No description provided for @fixed.
   ///
   /// In en, this message translates to:

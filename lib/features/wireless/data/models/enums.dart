@@ -16,6 +16,10 @@ enum WirelessSecurity {
 
   /// OWE
   enhancedOpen,
+
+  /// WPA/WPA2/WPA3 Enterprise (802.1X). Only shown: such networks cannot be
+  /// added here.
+  enterprise,
 }
 
 extension WirelessSecurityX on WirelessSecurity {
@@ -38,6 +42,9 @@ extension WirelessSecurityX on WirelessSecurity {
 
       case WirelessSecurity.enhancedOpen:
         return l10n.enhancedOpen;
+
+      case WirelessSecurity.enterprise:
+        return l10n.enterprise;
     }
   }
 

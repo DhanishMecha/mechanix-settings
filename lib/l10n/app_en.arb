@@ -159,6 +159,7 @@
   "wpa2Personal": "WPA2 Personal",
   "wpa3Personal": "WPA3 Personal",
   "enhancedOpen": "Enhanced Open",
+  "enterprise": "Enterprise",
   "fixed": "Fixed",
   "randomized": "Randomized",
   "connect": "Connect",

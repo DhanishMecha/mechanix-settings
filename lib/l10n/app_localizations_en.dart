@@ -276,6 +276,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enhancedOpen => 'Enhanced Open';
 
   @override
+  String get enterprise => 'Enterprise';
+
+  @override
   String get fixed => 'Fixed';
 
   @override
