@@ -14,7 +14,10 @@ class WifiParser {
     Map<String, Map<String, DBusValue>>? settings,
   }) async {
     if (ap != null) {
-      return ap.wpaFlags.isNotEmpty || ap.rsnFlags.isNotEmpty;
+      // WEP has no WPA flags, only the privacy flag.
+      return ap.wpaFlags.isNotEmpty ||
+          ap.rsnFlags.isNotEmpty ||
+          ap.flags.contains(NetworkManagerWifiAccessPointFlag.privacy);
     }
 
     if (settings != null) {

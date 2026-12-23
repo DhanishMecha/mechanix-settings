@@ -132,6 +132,28 @@ void main() {
     });
   });
 
+  // The padlock on the Wi-Fi icon must agree with the security label.
+  group('parseSecurity: is the access point locked', () {
+    Future<bool> secured(MockAccessPoint ap) =>
+        WifiParser.parseSecurity(name: 'Net', ap: ap);
+
+    test('WEP', () async {
+      expect(await secured(accessPoint(privacy: true)), isTrue);
+    });
+
+    test('WPA2', () async {
+      expect(await secured(accessPoint(rsn: [_psk])), isTrue);
+    });
+
+    test('WPA', () async {
+      expect(await secured(accessPoint(wpa: [_psk])), isTrue);
+    });
+
+    test('open', () async {
+      expect(await secured(accessPoint()), isFalse);
+    });
+  });
+
   test('labels', () {
     final l10n = AppLocalizationsEn();
     expect(WirelessSecurity.wpaPersonal.label(l10n), 'WPA Personal');
