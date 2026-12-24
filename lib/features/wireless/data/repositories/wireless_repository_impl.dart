@@ -1316,10 +1316,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
       return;
     }
 
-    final checkUri = _client.connectivityCheckUri;
-    AppLogger.d('Connectivity check URI: $checkUri');
+    final checkUrl = _client.connectivityCheckUri;
+    AppLogger.d('Connectivity check URI: $checkUrl');
 
-    if (checkUri.isEmpty) {
+    if (checkUrl.isEmpty) {
       AppLogger.e('No connectivity check URI configured');
       return;
     }
@@ -1329,7 +1329,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
     try {
       // Request the connectivity check URL to detect the captive portal redirect.
-      final request = await httpClient.getUrl(Uri.parse(checkUri));
+      final checkUri = Uri.parse(checkUrl);
+      final request = await httpClient.getUrl(checkUri);
 
       // Keep redirects disabled to capture the portal login URL from the response.
       request.followRedirects = false;
@@ -1337,9 +1338,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
       final response = await request.close();
 
       // Captive portals usually redirect the connectivity check request to a login page.
-      final portalUrl = response.headers.value(HttpHeaders.locationHeader);
-
-      final targetUrl = portalUrl ?? checkUri;
+      final targetUrl = NetworkManagerUtils.captivePortalUrl(
+        checkUri,
+        response.headers.value(HttpHeaders.locationHeader),
+      ).toString();
 
       AppLogger.d('Opening captive portal URL: $targetUrl');
 

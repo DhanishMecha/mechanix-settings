@@ -87,6 +87,21 @@ class NetworkManagerUtils {
     type: InternetAddressType.IPv6,
   ).address;
 
+  /// The captive portal page to open: where [checkUri] redirected to, given
+  /// by its [location] header.
+  ///
+  /// The network chooses the redirect, so only a web address is accepted:
+  /// any other could open a file or another app. [checkUri] is used instead.
+  static Uri captivePortalUrl(Uri checkUri, String? location) {
+    final redirect = location == null ? null : Uri.tryParse(location);
+    if (redirect == null) return checkUri;
+
+    // The header may be relative, e.g. "/login".
+    final url = checkUri.resolveUri(redirect);
+    final isWeb = url.isScheme('http') || url.isScheme('https');
+    return isWeb && url.host.isNotEmpty ? url : checkUri;
+  }
+
   /// Every `key-mgmt` a saved profile can use with [ap]: empty for an open
   /// access point, `null` when its security is not one we can tell.
   static Set<String>? keyMgmtsOfAccessPoint(NetworkManagerAccessPoint ap) {
