@@ -1019,12 +1019,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
     NetworkManagerAccessPoint? accessPoint,
     String? ssid,
   }) async {
-    try {
-      final targetSsid = accessPoint != null
-          ? utf8.decode(accessPoint.ssid, allowMalformed: true)
-          : ssid;
+    final targetSsid = accessPoint != null
+        ? utf8.decode(accessPoint.ssid, allowMalformed: true)
+        : ssid;
 
-      for (final connection in _savedProfilesActiveFirst()) {
+    for (final connection in _savedProfilesActiveFirst()) {
+      try {
         if (connection.unsaved) {
           continue;
         }
@@ -1044,9 +1044,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
         if (connectionSsid == targetSsid) {
           return connection;
         }
+      } catch (e) {
+        // Keep looking: missing the saved profile would create a duplicate.
+        AppLogger.e("Error reading connection: $e");
       }
-    } catch (e) {
-      AppLogger.e("Error finding connection: $e");
     }
 
     return null;

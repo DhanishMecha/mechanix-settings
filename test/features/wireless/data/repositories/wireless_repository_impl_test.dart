@@ -796,6 +796,36 @@ void main() {
       );
     });
 
+    test('a profile that cannot be read does not hide the saved one, so no '
+        'duplicate is created', () async {
+      final unreadable = MockNetworkManagerSettingsConnection();
+      when(() => unreadable.unsaved).thenReturn(false);
+      when(() => unreadable.getSettings()).thenThrow(Exception('gone'));
+      final homeAp = ap('Home', rsn: [pskFlag]);
+      final connection = profile('Home', security: wpaPsk);
+      when(() => mockWireless.accessPoints).thenReturn([homeAp]);
+      when(() => mockSettings.connections).thenReturn([unreadable, connection]);
+      stubActivate(connection);
+      stubAddAndActivate();
+
+      await repository.connectToNetwork('Home');
+
+      verify(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      ).called(1);
+      verifyNever(
+        () => mockClient.addAndActivateConnection(
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+          connection: any(named: 'connection'),
+        ),
+      );
+    });
+
     test(
       'new secured network is added from the access point without a password',
       () async {
