@@ -437,13 +437,15 @@ class WirelessRepositoryImpl implements WirelessRepository {
     );
   }
 
-  /// Updates autoconnect and Low Data Mode for a saved profile.
+  /// Updates autoconnect and Low Data Mode for every saved profile of the
+  /// network: one left on autoconnect would still join it.
   @override
   Future<void> updateNetwork(WifiNetwork updatedNetwork) async {
     if (!_connected) return;
 
     try {
       final connections = _savedProfilesActiveFirst();
+      var found = false;
 
       for (final cn in connections) {
         if (cn.unsaved) continue;
@@ -451,6 +453,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
         final settings = await cn.getSettings();
 
         if (_ssidOf(settings) != updatedNetwork.name) continue;
+        found = true;
 
         final updatedSettings = Map<String, Map<String, DBusValue>>.from(
           settings,
@@ -469,9 +472,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
         updatedSettings['connection'] = connMap;
 
         await cn.update(updatedSettings);
-        return;
       }
-      throw StateError('No saved profile for "${updatedNetwork.name}"');
+      if (!found) {
+        throw StateError('No saved profile for "${updatedNetwork.name}"');
+      }
     } catch (e, stackTrace) {
       AppLogger.e('Failed to update network settings: $e\n$stackTrace');
       rethrow;

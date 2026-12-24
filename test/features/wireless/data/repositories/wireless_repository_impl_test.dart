@@ -1577,12 +1577,34 @@ void main() {
       verifyNever(() => other.update(any()));
     }
 
-    test('updateNetwork edits the connected profile', () async {
+    test('updateNetwork changes every profile, so none is left to join '
+        'by itself', () async {
       await repository.updateNetwork(
-        const WifiNetwork(name: 'Home', autoJoin: true, lowDataMode: true),
+        const WifiNetwork(name: 'Home', autoJoin: false, lowDataMode: true),
       );
 
-      verifyEditedCurrent();
+      for (final connection in [current, other]) {
+        final updated =
+            verify(() => connection.update(captureAny())).captured.single
+                as Map<String, Map<String, DBusValue>>;
+        expect(updated['connection']!['autoconnect'], const DBusBoolean(false));
+        expect(updated['connection']!['metered'], const DBusInt32(1));
+      }
+    });
+
+    test('updateNetwork leaves other networks alone', () async {
+      final office = MockNetworkManagerSettingsConnection();
+      when(() => office.unsaved).thenReturn(false);
+      when(
+        () => office.getSettings(),
+      ).thenAnswer((_) async => {'802-11-wireless': wirelessFor('Office')});
+      when(() => mockSettings.connections).thenReturn([other, office, current]);
+
+      await repository.updateNetwork(
+        const WifiNetwork(name: 'Home', autoJoin: false),
+      );
+
+      verifyNever(() => office.update(any()));
     });
 
     test('updateIPSettings edits the connected profile', () async {
