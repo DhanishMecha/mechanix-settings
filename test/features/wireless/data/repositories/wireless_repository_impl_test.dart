@@ -515,6 +515,49 @@ void main() {
     verify(() => connection.update(any())).called(1);
   });
 
+  group('updateNetwork saves Low Data Mode only when it changed', () {
+    /// The `metered` value saved for a network that had [metered].
+    Future<DBusValue?> savedMetered(
+      int? metered, {
+      required bool lowDataMode,
+    }) async {
+      final connection = MockNetworkManagerSettingsConnection();
+      when(() => connection.unsaved).thenReturn(false);
+      when(() => connection.getSettings()).thenAnswer(
+        (_) async => {
+          'connection': {
+            'id': const DBusString('Home'),
+            if (metered != null) 'metered': DBusInt32(metered),
+          },
+          '802-11-wireless': wirelessFor('Home'),
+        },
+      );
+      when(() => connection.update(any())).thenAnswer((_) async {});
+      when(() => mockSettings.connections).thenReturn([connection]);
+
+      await repository.updateNetwork(
+        WifiNetwork(name: 'Home', autoJoin: false, lowDataMode: lowDataMode),
+      );
+
+      final updated =
+          verify(() => connection.update(captureAny())).captured.single
+              as Map<String, Map<String, DBusValue>>;
+      expect(updated['connection']!['autoconnect'], const DBusBoolean(false));
+      return updated['connection']!['metered'];
+    }
+
+    test('changing Auto Join leaves it as it was', () async {
+      expect(await savedMetered(null, lowDataMode: false), isNull);
+      expect(await savedMetered(0, lowDataMode: false), const DBusInt32(0));
+      expect(await savedMetered(1, lowDataMode: true), const DBusInt32(1));
+    });
+
+    test('turning it on or off is saved', () async {
+      expect(await savedMetered(null, lowDataMode: true), const DBusInt32(1));
+      expect(await savedMetered(1, lowDataMode: false), const DBusInt32(2));
+    });
+  });
+
   test('addNetwork creates hidden network', () async {
     when(() => mockSettings.connections).thenReturn([]);
 

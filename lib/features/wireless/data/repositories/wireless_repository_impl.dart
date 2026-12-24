@@ -461,8 +461,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
         // Auto Join
         connMap['autoconnect'] = DBusBoolean(updatedNetwork.autoJoin);
 
-        // Low Data Mode (Metered)
-        connMap['metered'] = DBusInt32(updatedNetwork.lowDataMode ? 1 : 2);
+        // Low Data Mode (Metered), only when it changed: when never set,
+        // NetworkManager detects metered networks (e.g. phone hotspots).
+        if (updatedNetwork.lowDataMode !=
+            WifiParser.parseLowDataMode(settings)) {
+          connMap['metered'] = DBusInt32(updatedNetwork.lowDataMode ? 1 : 2);
+        }
 
         updatedSettings['connection'] = connMap;
 

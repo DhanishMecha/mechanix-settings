@@ -28,7 +28,7 @@ class AppRepositories extends StatelessWidget {
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<WirelessRepository>(
-          create: (_) => WirelessRepositoryImpl()..init(),
+          create: (_) => WirelessRepositoryImpl(),
         ),
         RepositoryProvider<BluetoothRepository>(
           create: (_) => BluetoothRepositoryImpl(),
