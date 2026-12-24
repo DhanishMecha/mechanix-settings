@@ -1577,6 +1577,21 @@ void main() {
       verifyNever(() => other.update(any()));
     }
 
+    test('getSavedPassword reads the connected profile', () async {
+      for (final (connection, password) in [
+        (other, 'old-password'),
+        (current, 'new-password'),
+      ]) {
+        when(() => connection.getSecrets(any())).thenAnswer(
+          (_) async => {
+            '802-11-wireless-security': {'psk': DBusString(password)},
+          },
+        );
+      }
+
+      expect(await repository.getSavedPassword('Home'), 'new-password');
+    });
+
     test('updateNetwork changes every profile, so none is left to join '
         'by itself', () async {
       await repository.updateNetwork(

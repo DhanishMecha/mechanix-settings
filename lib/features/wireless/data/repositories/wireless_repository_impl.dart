@@ -1013,7 +1013,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
     NetworkManagerSettingsConnection connection,
   ) => device.activeConnection?.connection == connection;
 
-  /// Searches for an existing NetworkManager connection settings profile with matching SSID.
+  /// Searches for an existing NetworkManager connection settings profile with matching SSID,
+  /// the connected one first.
   Future<NetworkManagerSettingsConnection?> _findExistingConnection({
     NetworkManagerAccessPoint? accessPoint,
     String? ssid,
@@ -1023,7 +1024,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
           ? utf8.decode(accessPoint.ssid, allowMalformed: true)
           : ssid;
 
-      for (final connection in _client.settings.connections) {
+      for (final connection in _savedProfilesActiveFirst()) {
         if (connection.unsaved) {
           continue;
         }
