@@ -66,13 +66,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
   @override
   Future<void> setWifiEnabled(bool enable) async {
-    try {
-      if (_connected) {
-        await _client.setWirelessEnabled(enable);
-      }
-    } catch (e) {
-      AppLogger.e('Failed to set Wireless Enabled: $enable, error: $e');
-    }
+    if (!_connected) throw StateError('Not connected to NetworkManager');
+    await _client.setWirelessEnabled(enable);
   }
 
   /// Retrieves the active Wi-Fi device configured in the NetworkManager client.

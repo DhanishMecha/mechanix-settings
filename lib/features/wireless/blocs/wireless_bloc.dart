@@ -343,6 +343,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     ToggleWirelessPower event,
     Emitter<WirelessState> emit,
   ) async {
+    // Clears an earlier failure, so the same failure again is shown again.
+    if (state.error != null) emit(state.copyWith(error: null));
     try {
       _endAttempt();
       if (event.isEnabled) {
@@ -361,8 +363,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
           _startPeriodicScan();
         }
       } else {
-        _stopPeriodicScan();
         await wirelessRepository.setWifiEnabled(false);
+        _stopPeriodicScan();
         await _unsubscribeFromStreams();
         emit(
           state.copyWith(
@@ -379,6 +381,18 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       }
     } catch (e, stackTrace) {
       AppLogger.e('Failed to toggle wireless: $e', stack: stackTrace);
+      // Show what Wi-Fi really is, not what was asked for.
+      emit(
+        state.copyWith(
+          isWirelessOn: wirelessRepository.isWirelessEnabled(),
+          isScanning: false,
+          connectingNetworkName: null,
+          error: WirelessFailure(
+            type: WirelessErrorType.saveSettingsFailed,
+            message: e.toString(),
+          ),
+        ),
+      );
     }
   }
 

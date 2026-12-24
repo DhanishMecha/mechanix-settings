@@ -116,6 +116,15 @@ void main() {
       verify(() => mockClient.setWirelessEnabled(false)).called(1);
     });
 
+    test('setWifiEnabled reports a failure', () {
+      when(
+        () => mockClient.setWirelessEnabled(any()),
+      ).thenThrow(Exception('NetworkManager refused'));
+
+      expect(repository.setWifiEnabled(true), throwsException);
+      expect(WirelessRepositoryImpl().setWifiEnabled(true), throwsStateError);
+    });
+
     test('getWifiDevice returns wifi device', () async {
       final device = repository.getWifiDevice();
       expect(device, mockWifiDevice);

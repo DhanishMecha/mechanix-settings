@@ -343,6 +343,56 @@ void main() {
         verify(() => mockWirelessRepository.setWifiEnabled(true)).called(1);
       },
     );
+
+    WirelessBloc buildFailing({required bool isEnabled}) {
+      mockWirelessRepository = MockWirelessRepository();
+      setupDefaultMocks(mockWirelessRepository);
+      stubWirelessActiveDefaults(mockWirelessRepository);
+      when(
+        () => mockWirelessRepository.isWirelessEnabled(),
+      ).thenReturn(isEnabled);
+      when(
+        () => mockWirelessRepository.setWifiEnabled(any()),
+      ).thenAnswer((_) async => throw Exception('NetworkManager refused'));
+      return WirelessBloc(wirelessRepository: mockWirelessRepository);
+    }
+
+    TypeMatcher<WirelessState> failedWhile({required bool isOn}) =>
+        isA<WirelessState>()
+            .having((s) => s.isWirelessOn, 'isWirelessOn', isOn)
+            .having((s) => s.isScanning, 'isScanning', false)
+            .having((s) => s.connectingNetworkName, 'connecting', isNull)
+            .having(
+              (s) => s.error?.type,
+              'error type',
+              WirelessErrorType.saveSettingsFailed,
+            );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'goes back to off and reports it when turning on fails',
+      build: () => buildFailing(isEnabled: false),
+      act: (bloc) => bloc.add(const ToggleWirelessPower(true)),
+      expect: () => [
+        const WirelessState(isWirelessOn: true, isScanning: true),
+        failedWhile(isOn: false),
+      ],
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'stays on with its networks and reports it when turning off fails',
+      build: () => buildFailing(isEnabled: true),
+      seed: () => WirelessState(
+        isWirelessOn: true,
+        savedNetworks: [testWifiNetwork],
+        connectingNetworkName: 'Test_WiFi',
+      ),
+      act: (bloc) => bloc.add(const ToggleWirelessPower(false)),
+      expect: () => [
+        failedWhile(
+          isOn: true,
+        ).having((s) => s.savedNetworks, 'savedNetworks', [testWifiNetwork]),
+      ],
+    );
   });
 
   group('ScanNetworks', () {
