@@ -547,18 +547,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
         await cn.update(updatedSettings);
 
         // Reconnect to apply the change only if this is the current network:
-        // editing another saved network must not switch to it.
+        // editing another saved network must not switch to it. Connecting
+        // to the network the device is on restarts it.
         if (_isActiveOn(wifiDevice, cn)) {
-          try {
-            await _client.deactivateConnection(wifiDevice.activeConnection!);
-          } catch (e, stack) {
-            AppLogger.e(
-              'Failed to deactivate current Wi-Fi connection before applying IP settings.',
-              error: e,
-              stack: stack,
-            );
-          }
-
           await _client.activateConnection(connection: cn, device: wifiDevice);
         }
 
@@ -636,18 +627,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
         await cn.update(updatedSettings);
 
         // Reconnect to apply the change only if this is the current network:
-        // editing another saved network must not switch to it.
+        // editing another saved network must not switch to it. Connecting
+        // to the network the device is on restarts it.
         if (_isActiveOn(wifiDevice, cn)) {
-          try {
-            await _client.deactivateConnection(wifiDevice.activeConnection!);
-          } catch (e, stack) {
-            AppLogger.e(
-              'Failed to deactivate current Wi-Fi connection before applying IPv6 settings.',
-              error: e,
-              stack: stack,
-            );
-          }
-
           await _client.activateConnection(connection: cn, device: wifiDevice);
         }
 
@@ -660,7 +642,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
     }
   }
 
-  /// Updates manual DNS servers and domains inside the ipv4 settings profile.
+  /// Updates the DNS servers and search domains of a saved profile: IPv4
+  /// servers and the domains in its IPv4 settings, IPv6 servers in its IPv6
+  /// settings.
   @override
   Future<void> updateDNSSettings(
     WifiNetwork network,
@@ -669,124 +653,90 @@ class WirelessRepositoryImpl implements WirelessRepository {
     List<String> dnsSearchDomains,
   ) async {
     if (!_connected) return;
+
     try {
       final connections = _savedProfilesActiveFirst();
-      for (var cn in connections) {
-        if (!cn.unsaved) {
-          final settings = await cn.getSettings();
-          final connectionSettings = settings['connection'];
-          if (connectionSettings != null) {
-            if (_ssidOf(settings) == network.name) {
-              final updatedSettings = Map<String, Map<String, DBusValue>>.from(
-                settings,
-              );
-              final ipv4Map = Map<String, DBusValue>.from(
-                settings['ipv4'] ?? {},
-              );
 
-              if (dnsConfigType == DNSConfigType.manual) {
-                ipv4Map['ignore-auto-dns'] = const DBusBoolean(true);
-                final dnsList = dnsServers
-                    .where((s) => s.contains('.')) // Only IPv4 addresses
-                    .map((s) => DBusUint32(NetworkManagerUtils.ipv4ToUint32(s)))
-                    .toList();
-                ipv4Map['dns'] = DBusArray(DBusSignature('u'), dnsList);
+      for (final cn in connections) {
+        if (cn.unsaved) continue;
 
-                final searchList = dnsSearchDomains
-                    .map((s) => DBusString(s))
-                    .toList();
-                ipv4Map['dns-search'] = DBusArray(
-                  DBusSignature('s'),
-                  searchList,
-                );
-              } else {
-                ipv4Map.remove('dns');
-                ipv4Map.remove('dns-search');
-                ipv4Map['ignore-auto-dns'] = const DBusBoolean(false);
-                ipv4Map.remove('dns-options');
-              }
+        final settings = await cn.getSettings();
 
-              updatedSettings['ipv4'] = ipv4Map;
+        if (_ssidOf(settings) != network.name) continue;
 
-              // IPv6 servers are kept in the IPv6 settings.
-              final ipv6Servers = dnsConfigType == DNSConfigType.manual
-                  ? dnsServers.where((s) => s.contains(':')).toList()
-                  : const <String>[];
-              final oldIpv6 = settings['ipv6'];
-              final ipv6Map = Map<String, DBusValue>.from(oldIpv6 ?? {});
-              if (ipv6Servers.isNotEmpty) {
-                ipv6Map['ignore-auto-dns'] = const DBusBoolean(true);
-                ipv6Map['dns'] = DBusArray(
-                  DBusSignature('ay'),
-                  ipv6Servers
-                      .map(
-                        (s) =>
-                            DBusArray.byte(NetworkManagerUtils.ipv6ToBytes(s)),
-                      )
-                      .toList(),
-                );
-              } else {
-                ipv6Map.remove('dns');
-                ipv6Map['ignore-auto-dns'] = const DBusBoolean(false);
-              }
-              if (oldIpv6 != null || ipv6Servers.isNotEmpty) {
-                updatedSettings['ipv6'] = ipv6Map;
-              }
+        final updatedSettings = Map<String, Map<String, DBusValue>>.from(
+          settings,
+        );
 
-              final oldIpv4 = settings["ipv4"] ?? {};
+        final ipv4Map = Map<String, DBusValue>.from(settings['ipv4'] ?? {});
 
-              if (!_hasDnsSettingsChanged(oldIpv4, ipv4Map, dnsConfigType) &&
-                  !_hasDnsSettingsChanged(
-                    oldIpv6 ?? {},
-                    updatedSettings['ipv6'] ?? {},
-                    dnsConfigType,
-                  )) {
-                AppLogger.i("DNS settings did not change. Skipping update.");
-                return;
-              }
+        if (dnsConfigType == DNSConfigType.manual) {
+          ipv4Map['ignore-auto-dns'] = const DBusBoolean(true);
+          final dnsList = dnsServers
+              .where((s) => s.contains('.')) // Only IPv4 addresses
+              .map((s) => DBusUint32(NetworkManagerUtils.ipv4ToUint32(s)))
+              .toList();
+          ipv4Map['dns'] = DBusArray(DBusSignature('u'), dnsList);
 
-              await cn.update(updatedSettings);
-
-              final wifiDevice = getWifiDevice();
-
-              if (wifiDevice == null) {
-                return;
-              }
-
-              // Reconnect to apply the change only if this is the current
-              // network: editing another saved network must not switch to it.
-              if (_isActiveOn(wifiDevice, cn)) {
-                try {
-                  await _client.deactivateConnection(
-                    wifiDevice.activeConnection!,
-                  );
-                } catch (e, stack) {
-                  AppLogger.e(
-                    'Failed to deactivate current Wi-Fi connection before applying DNS settings.',
-                    error: e,
-                    stack: stack,
-                  );
-                }
-
-                await Future.delayed(const Duration(milliseconds: 500));
-
-                await _client.activateConnection(
-                  connection: cn,
-                  device: wifiDevice,
-                  accessPoint: wifiDevice.wireless?.activeAccessPoint,
-                );
-              }
-
-              final verify = await cn.getSettings();
-
-              AppLogger.i("IPv4 settings after update:");
-              verify['ipv4']?.forEach((key, value) {
-                AppLogger.i("$key = ${value.toNative()}");
-              });
-              return;
-            }
-          }
+          final searchList = dnsSearchDomains
+              .map((s) => DBusString(s))
+              .toList();
+          ipv4Map['dns-search'] = DBusArray(DBusSignature('s'), searchList);
+        } else {
+          ipv4Map.remove('dns');
+          ipv4Map.remove('dns-search');
+          ipv4Map['ignore-auto-dns'] = const DBusBoolean(false);
+          ipv4Map.remove('dns-options');
         }
+
+        updatedSettings['ipv4'] = ipv4Map;
+
+        // IPv6 servers are kept in the IPv6 settings.
+        final ipv6Servers = dnsConfigType == DNSConfigType.manual
+            ? dnsServers.where((s) => s.contains(':')).toList()
+            : const <String>[];
+        final oldIpv6 = settings['ipv6'];
+        final ipv6Map = Map<String, DBusValue>.from(oldIpv6 ?? {});
+        if (ipv6Servers.isNotEmpty) {
+          ipv6Map['ignore-auto-dns'] = const DBusBoolean(true);
+          ipv6Map['dns'] = DBusArray(
+            DBusSignature('ay'),
+            ipv6Servers
+                .map((s) => DBusArray.byte(NetworkManagerUtils.ipv6ToBytes(s)))
+                .toList(),
+          );
+        } else {
+          ipv6Map.remove('dns');
+          ipv6Map['ignore-auto-dns'] = const DBusBoolean(false);
+        }
+        if (oldIpv6 != null || ipv6Servers.isNotEmpty) {
+          updatedSettings['ipv6'] = ipv6Map;
+        }
+
+        final oldIpv4 = settings["ipv4"] ?? {};
+
+        if (!_hasDnsSettingsChanged(oldIpv4, ipv4Map, dnsConfigType) &&
+            !_hasDnsSettingsChanged(
+              oldIpv6 ?? {},
+              updatedSettings['ipv6'] ?? {},
+              dnsConfigType,
+            )) {
+          AppLogger.i("DNS settings did not change. Skipping update.");
+          return;
+        }
+
+        await cn.update(updatedSettings);
+
+        final wifiDevice = getWifiDevice();
+
+        // Reconnect to apply the change only if this is the current network:
+        // editing another saved network must not switch to it. Connecting
+        // to the network the device is on restarts it.
+        if (wifiDevice != null && _isActiveOn(wifiDevice, cn)) {
+          await _client.activateConnection(connection: cn, device: wifiDevice);
+        }
+
+        return;
       }
       throw StateError('No saved profile for "${network.name}"');
     } catch (e) {
@@ -1172,6 +1122,9 @@ class WirelessRepositoryImpl implements WirelessRepository {
     return myNetworks;
   }
 
+  /// Whether the device is on the network [name], by SSID: every saved copy
+  /// of that network counts as connected. For which copy is in use (to show
+  /// or edit its settings), use [_isActiveOn].
   Future<({bool isConnected, NetworkManagerDevice? device})>
   _getConnectionState({
     required String name,

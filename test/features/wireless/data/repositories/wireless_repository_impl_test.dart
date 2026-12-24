@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dbus/dbus.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
@@ -860,7 +861,14 @@ void main() {
     );
 
     verify(() => connection.update(any())).called(1);
-    verify(() => mockClient.deactivateConnection(active)).called(1);
+    // One connect restarts the connection: no disconnect first.
+    verifyNever(() => mockClient.deactivateConnection(active));
+    verify(
+      () => mockClient.activateConnection(
+        connection: connection,
+        device: mockWifiDevice,
+      ),
+    ).called(1);
   });
 
   test('updateIPv6Settings updates manual configuration', () async {
@@ -904,7 +912,14 @@ void main() {
     );
 
     verify(() => connection.update(any())).called(1);
-    verify(() => mockClient.deactivateConnection(active)).called(1);
+    // One connect restarts the connection: no disconnect first.
+    verifyNever(() => mockClient.deactivateConnection(active));
+    verify(
+      () => mockClient.activateConnection(
+        connection: connection,
+        device: mockWifiDevice,
+      ),
+    ).called(1);
   });
 
   group('saving IP settings when nothing changed', () {
@@ -986,6 +1001,13 @@ void main() {
 
       verifyNever(() => connection.update(any()));
       verifyNever(() => mockClient.deactivateConnection(active));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
     });
 
     test('automatic again is not saved again and the network is not '
@@ -1002,6 +1024,13 @@ void main() {
 
       verifyNever(() => connection.update(any()));
       verifyNever(() => mockClient.deactivateConnection(active));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
     });
 
     test('the same manual IPv4 address is not saved again and the network '
@@ -1031,6 +1060,13 @@ void main() {
 
       verifyNever(() => connection.update(any()));
       verifyNever(() => mockClient.deactivateConnection(active));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
     });
 
     test('automatic IPv4 again is not saved again and the network is not '
@@ -1047,6 +1083,13 @@ void main() {
 
       verifyNever(() => connection.update(any()));
       verifyNever(() => mockClient.deactivateConnection(active));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
     });
 
     /// Manual DNS as NetworkManager returns it: empty values are left out.
@@ -1073,6 +1116,13 @@ void main() {
 
       verifyNever(() => connection.update(any()));
       verifyNever(() => mockClient.deactivateConnection(active));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
     });
 
     test('the same manual DNS servers are not saved again and the network '
@@ -1088,6 +1138,13 @@ void main() {
 
       verifyNever(() => connection.update(any()));
       verifyNever(() => mockClient.deactivateConnection(active));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
     });
 
     test('the same manual DNS servers and search domains are not saved '
@@ -1103,6 +1160,13 @@ void main() {
 
       verifyNever(() => connection.update(any()));
       verifyNever(() => mockClient.deactivateConnection(active));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
     });
 
     test('a changed DNS server is saved and applied', () async {
@@ -1123,7 +1187,14 @@ void main() {
       );
 
       verify(() => connection.update(any())).called(1);
-      verify(() => mockClient.deactivateConnection(active)).called(1);
+      // One connect restarts the connection: no disconnect first.
+      verifyNever(() => mockClient.deactivateConnection(active));
+      verify(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+        ),
+      ).called(1);
     });
 
     // 2606:4700:4700::1111
@@ -1194,6 +1265,13 @@ void main() {
 
       verifyNever(() => connection.update(any()));
       verifyNever(() => mockClient.deactivateConnection(active));
+      verifyNever(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+        ),
+      );
     });
 
     test('automatic DNS clears the IPv6 DNS servers', () async {
@@ -1215,13 +1293,61 @@ void main() {
       expect(ipv6['ignore-auto-dns'], const DBusBoolean(false));
     });
 
+    test('a DNS change on the current network reconnects straight '
+        'away', () {
+      fakeAsync((async) {
+        savedIp('ipv4', manualDns(['1.1.1.1']));
+        stubDnsReconnect();
+
+        saveDns(DNSConfigType.manual, ['9.9.9.9']);
+        // No time passes: only the pending D-Bus calls finish.
+        async.flushMicrotasks();
+
+        // One connect restarts the connection: no disconnect first.
+        verifyNever(() => mockClient.deactivateConnection(active));
+        verify(
+          () => mockClient.activateConnection(
+            connection: connection,
+            device: mockWifiDevice,
+            accessPoint: any(named: 'accessPoint'),
+          ),
+        ).called(1);
+      });
+    });
+
+    test('a DNS change lets NetworkManager choose the access point, as IP '
+        'changes do', () async {
+      savedIp('ipv4', manualDns(['1.1.1.1']));
+      stubDnsReconnect();
+      // Read right after disconnecting, this may already be gone.
+      final currentAp = MockNetworkManagerAccessPoint();
+      when(() => mockWireless.activeAccessPoint).thenReturn(currentAp);
+
+      await saveDns(DNSConfigType.manual, ['9.9.9.9']);
+
+      verify(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+          accessPoint: null,
+        ),
+      ).called(1);
+    });
+
     test('a changed prefix is saved and applied', () async {
       savedIp('ipv6', manual(prefix: 48));
 
       await saveManual();
 
       verify(() => connection.update(any())).called(1);
-      verify(() => mockClient.deactivateConnection(active)).called(1);
+      // One connect restarts the connection: no disconnect first.
+      verifyNever(() => mockClient.deactivateConnection(active));
+      verify(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+        ),
+      ).called(1);
     });
   });
 
@@ -1266,7 +1392,14 @@ void main() {
     );
 
     verify(() => connection.update(any())).called(1);
-    verify(() => mockClient.deactivateConnection(active)).called(1);
+    // One connect restarts the connection: no disconnect first.
+    verifyNever(() => mockClient.deactivateConnection(active));
+    verify(
+      () => mockClient.activateConnection(
+        connection: connection,
+        device: mockWifiDevice,
+      ),
+    ).called(1);
   });
 
   group('editing a saved network that is not the current one', () {
