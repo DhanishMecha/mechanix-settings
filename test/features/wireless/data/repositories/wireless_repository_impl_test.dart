@@ -578,6 +578,66 @@ void main() {
     ).called(1);
   });
 
+  group('addNetwork for a network that is already saved', () {
+    late MockNetworkManagerSettingsConnection connection;
+
+    setUp(() {
+      connection = MockNetworkManagerSettingsConnection();
+      when(() => connection.unsaved).thenReturn(false);
+      when(() => connection.getSettings()).thenAnswer(
+        (_) async => {
+          '802-11-wireless': wirelessFor('HiddenWifi'),
+          'ipv4': {'method': const DBusString('manual')},
+          '802-11-wireless-security': {'key-mgmt': const DBusString('wpa-psk')},
+        },
+      );
+      when(() => connection.update(any())).thenAnswer((_) async {});
+      when(() => mockSettings.connections).thenReturn([connection]);
+      when(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+        ),
+      ).thenAnswer((_) async => MockNetworkManagerActiveConnection());
+    });
+
+    test('saves the entered password and security, then connects', () async {
+      await repository.addNetwork(
+        'HiddenWifi',
+        WirelessSecurity.wpa3Personal,
+        password: 'new password',
+      );
+
+      final updated =
+          verifyInOrder([
+                () => connection.update(captureAny()),
+                () => mockClient.activateConnection(
+                  connection: connection,
+                  device: mockWifiDevice,
+                ),
+              ]).captured.first.single
+              as Map<String, Map<String, DBusValue>>;
+      expect(updated['802-11-wireless-security'], {
+        'key-mgmt': const DBusString('sae'),
+        'psk': const DBusString('new password'),
+      });
+      // IP configuration is preserved.
+      expect(updated['ipv4']!['method'], const DBusString('manual'));
+    });
+
+    test('keeps the saved security when no password was entered', () async {
+      await repository.addNetwork('HiddenWifi', WirelessSecurity.none);
+
+      verifyNever(() => connection.update(any()));
+      verify(
+        () => mockClient.activateConnection(
+          connection: connection,
+          device: mockWifiDevice,
+        ),
+      ).called(1);
+    });
+  });
+
   test('connectToNetwork activates existing connection', () async {
     final connection = MockNetworkManagerSettingsConnection();
 

@@ -363,9 +363,9 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
           _startPeriodicScan();
         }
       } else {
+        // Keep listening (and the scan timer, which does nothing while Wi-Fi
+        // is off): Wi-Fi can be turned on again outside this app.
         await wirelessRepository.setWifiEnabled(false);
-        _stopPeriodicScan();
-        await _unsubscribeFromStreams();
         emit(
           state.copyWith(
             isWirelessOn: false,

@@ -363,7 +363,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
   /// Creates and immediately activates a hidden Wi-Fi network profile.
   ///
   /// If a saved profile with the same SSID already exists, it is reused instead
-  /// of creating a duplicate connection.
+  /// of creating a duplicate connection, with [security] and [password] saved
+  /// to it when a password was entered.
   ///
   /// Returns the attempt's active connection, for [connectionAttemptState].
   @override
@@ -385,6 +386,21 @@ class WirelessRepositoryImpl implements WirelessRepository {
       AppLogger.i(
         'Hidden network profile for $name already exists. Activating it.',
       );
+
+      // Use the password just entered: the saved one may be wrong. The rest
+      // of the profile (IP, DNS, autoconnect) is kept.
+      if (password != null && password.isNotEmpty) {
+        final updated = _withSecurity(
+          await existingConnection.getSettings(),
+          null,
+        );
+        NetworkConnectionBuilder.applySecuritySettings(
+          connection: updated,
+          security: security,
+          password: password,
+        );
+        await existingConnection.update(updated);
+      }
 
       return _client.activateConnection(
         connection: existingConnection,

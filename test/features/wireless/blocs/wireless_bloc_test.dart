@@ -269,6 +269,44 @@ void main() {
   });
 
   group('ToggleWirelessPower', () {
+    test('notices Wi-Fi being turned on elsewhere after it was turned off '
+        'here', () async {
+      setupDefaultMocks(mockWirelessRepository);
+      stubWirelessActiveDefaults(
+        mockWirelessRepository,
+        savedNetworks: [testWifiNetwork],
+      );
+      final clientEvents = StreamController<List<String>>.broadcast();
+      addTearDown(clientEvents.close);
+      when(
+        () => mockWirelessRepository.getWifiEventsStream(),
+      ).thenAnswer((_) => clientEvents.stream);
+      when(() => mockWirelessRepository.setWifiEnabled(false)).thenAnswer((
+        _,
+      ) async {
+        when(
+          () => mockWirelessRepository.isWirelessEnabled(),
+        ).thenReturn(false);
+      });
+
+      final bloc = WirelessBloc(wirelessRepository: mockWirelessRepository);
+      addTearDown(bloc.close);
+      bloc.add(InitWifi());
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      bloc.add(const ToggleWirelessPower(false));
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(bloc.state.isWirelessOn, isFalse);
+
+      // Quick settings turns it on.
+      when(() => mockWirelessRepository.isWirelessEnabled()).thenReturn(true);
+      clientEvents.add(['WirelessEnabled']);
+      await Future.delayed(const Duration(milliseconds: 350));
+
+      expect(bloc.state.isWirelessOn, isTrue);
+      expect(bloc.state.savedNetworks, [testWifiNetwork]);
+    });
+
     blocTest<WirelessBloc, WirelessState>(
       'disables wireless and clears networks when toggled off',
       build: () {
