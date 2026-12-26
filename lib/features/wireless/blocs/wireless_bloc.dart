@@ -502,15 +502,18 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     }
   }
 
-  /// Updates connection parameters (e.g. autoconnect / low data mode).
-  Future<void> _onUpdateNetworkSettings(
-    UpdateNetworkSettingsEvent event,
+  /// Runs [save] for [network], then reads the network lists again. A failure
+  /// is logged with [description] and shown.
+  Future<void> _saveSettings(
     Emitter<WirelessState> emit,
+    WifiNetwork network,
+    String description,
+    Future<void> Function() save,
   ) async {
     // Clears an earlier failure, so the same failure again is shown again.
     if (state.error != null) emit(state.copyWith(error: null));
     try {
-      await wirelessRepository.updateNetwork(event.network);
+      await save();
       final lists = await _readNetworkLists();
 
       emit(
@@ -521,134 +524,79 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         ),
       );
     } catch (e, stackTrace) {
-      AppLogger.e('Failed to update network settings: $e', stack: stackTrace);
+      AppLogger.e('Failed to update $description: $e', stack: stackTrace);
       emit(
         state.copyWith(
           error: WirelessFailure(
             type: WirelessErrorType.saveSettingsFailed,
             message: e.toString(),
-            data: {'networkName': event.network.name},
+            data: {'networkName': network.name},
           ),
         ),
       );
     }
   }
+
+  /// Updates connection parameters (e.g. autoconnect / low data mode).
+  Future<void> _onUpdateNetworkSettings(
+    UpdateNetworkSettingsEvent event,
+    Emitter<WirelessState> emit,
+  ) => _saveSettings(
+    emit,
+    event.network,
+    'network settings',
+    () => wirelessRepository.updateNetwork(event.network),
+  );
 
   /// Updates connection static/dynamic IP Address settings.
   Future<void> _onUpdateIPSettings(
     UpdateIPSettingsEvent event,
     Emitter<WirelessState> emit,
-  ) async {
-    // Clears an earlier failure, so the same failure again is shown again.
-    if (state.error != null) emit(state.copyWith(error: null));
-    try {
-      await wirelessRepository.updateIPSettings(
-        event.network,
-        event.ipConfigType,
-        event.ipAddress,
-        event.subnetMask,
-        event.router,
-      );
-
-      final lists = await _readNetworkLists();
-
-      emit(
-        state.copyWith(
-          savedNetworks: lists.saved,
-          myNetworks: lists.mine,
-          availableNetworks: lists.available,
-        ),
-      );
-    } catch (e, stackTrace) {
-      AppLogger.e('Failed to update IP settings: $e', stack: stackTrace);
-      emit(
-        state.copyWith(
-          error: WirelessFailure(
-            type: WirelessErrorType.saveSettingsFailed,
-            message: e.toString(),
-            data: {'networkName': event.network.name},
-          ),
-        ),
-      );
-    }
-  }
+  ) => _saveSettings(
+    emit,
+    event.network,
+    'IP settings',
+    () => wirelessRepository.updateIPSettings(
+      event.network,
+      event.ipConfigType,
+      event.ipAddress,
+      event.subnetMask,
+      event.router,
+    ),
+  );
 
   /// Updates connection static/dynamic IPv6 Address settings.
   Future<void> _onUpdateIPv6Settings(
     UpdateIPv6SettingsEvent event,
     Emitter<WirelessState> emit,
-  ) async {
-    // Clears an earlier failure, so the same failure again is shown again.
-    if (state.error != null) emit(state.copyWith(error: null));
-    try {
-      await wirelessRepository.updateIPv6Settings(
-        event.network,
-        event.ipv6ConfigType,
-        event.ipv6Address,
-        event.ipv6Prefix,
-        event.ipv6Gateway,
-      );
-
-      final lists = await _readNetworkLists();
-
-      emit(
-        state.copyWith(
-          savedNetworks: lists.saved,
-          myNetworks: lists.mine,
-          availableNetworks: lists.available,
-        ),
-      );
-    } catch (e, stackTrace) {
-      AppLogger.e('Failed to update IPv6 settings: $e', stack: stackTrace);
-      emit(
-        state.copyWith(
-          error: WirelessFailure(
-            type: WirelessErrorType.saveSettingsFailed,
-            message: e.toString(),
-            data: {'networkName': event.network.name},
-          ),
-        ),
-      );
-    }
-  }
+  ) => _saveSettings(
+    emit,
+    event.network,
+    'IPv6 settings',
+    () => wirelessRepository.updateIPv6Settings(
+      event.network,
+      event.ipv6ConfigType,
+      event.ipv6Address,
+      event.ipv6Prefix,
+      event.ipv6Gateway,
+    ),
+  );
 
   /// Updates connection DNS configuration.
   Future<void> _onUpdateDNSSettings(
     UpdateDNSSettingsEvent event,
     Emitter<WirelessState> emit,
-  ) async {
-    // Clears an earlier failure, so the same failure again is shown again.
-    if (state.error != null) emit(state.copyWith(error: null));
-    try {
-      await wirelessRepository.updateDNSSettings(
-        event.network,
-        event.dnsConfigType,
-        event.dnsServers,
-        event.dnsSearchDomains,
-      );
-
-      final lists = await _readNetworkLists();
-
-      emit(
-        state.copyWith(
-          savedNetworks: lists.saved,
-          myNetworks: lists.mine,
-          availableNetworks: lists.available,
-        ),
-      );
-    } catch (e, stackTrace) {
-      AppLogger.e('Failed to update DNS settings: $e', stack: stackTrace);
-      emit(
-        state.copyWith(
-          error: WirelessFailure(
-            type: WirelessErrorType.saveSettingsFailed,
-            message: e.toString(),
-            data: {'networkName': event.network.name},
-          ),
-        ),
-      );
-    }
-  }
+  ) => _saveSettings(
+    emit,
+    event.network,
+    'DNS settings',
+    () => wirelessRepository.updateDNSSettings(
+      event.network,
+      event.dnsConfigType,
+      event.dnsServers,
+      event.dnsSearchDomains,
+    ),
+  );
 
   /// Deletes a saved network profile from NetworkManager connection settings.
   Future<void> _onForgetNetwork(
