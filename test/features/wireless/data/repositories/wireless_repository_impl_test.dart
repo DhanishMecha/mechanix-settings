@@ -632,6 +632,29 @@ void main() {
           .timeout(const Duration(seconds: 1));
       expect(result, same(attempt));
     });
+
+    test('a refused request is reported', () async {
+      when(
+        () => mockClient.addAndActivateConnection(
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+          connection: any(named: 'connection'),
+        ),
+      ).thenAnswer((_) async => throw Exception('refused'));
+
+      await expectLater(
+        repository
+            .addNetwork(
+              'Hidden',
+              WirelessSecurity.wpa2Personal,
+              password: 'pass',
+            )
+            .timeout(const Duration(seconds: 1)),
+        throwsA(
+          isA<Exception>().having((e) => '$e', 'message', contains('refused')),
+        ),
+      );
+    });
   });
 
   group('addNetwork for a network that is already saved', () {
