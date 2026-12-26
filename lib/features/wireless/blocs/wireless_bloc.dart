@@ -406,8 +406,18 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       if (!state.isWirelessOn) return;
 
       // A scan takes the radio off-channel; never start one while a
-      // connection is being established.
-      if (_connectionInProgress) {
+      // connection is being established, by this app or by NetworkManager.
+      const busyStates = {
+        NetworkManagerDeviceState.prepare,
+        NetworkManagerDeviceState.config,
+        NetworkManagerDeviceState.needAuth,
+        NetworkManagerDeviceState.ipConfig,
+        NetworkManagerDeviceState.ipCheck,
+        NetworkManagerDeviceState.secondaries,
+        NetworkManagerDeviceState.deactivating,
+      };
+      if (_connectionInProgress ||
+          busyStates.contains(wirelessRepository.getWifiDeviceState())) {
         if (state.isScanning) emit(state.copyWith(isScanning: false));
         return;
       }
@@ -456,7 +466,7 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
           ),
         ),
       );
-      AppLogger.e("Failed to connect", stack: stackTrace);
+      AppLogger.e('Failed to connect: $e', stack: stackTrace);
     }
   }
 
@@ -709,20 +719,6 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     _scanTimer = Timer.periodic(periodicScanInterval, (_) {
       if (isClosed) return;
       if (!wirelessRepository.isWirelessEnabled()) return;
-      if (_connectionInProgress) return;
-
-      // Do not scan while the device is (re)establishing a link.
-      const busyStates = {
-        NetworkManagerDeviceState.prepare,
-        NetworkManagerDeviceState.config,
-        NetworkManagerDeviceState.needAuth,
-        NetworkManagerDeviceState.ipConfig,
-        NetworkManagerDeviceState.ipCheck,
-        NetworkManagerDeviceState.secondaries,
-        NetworkManagerDeviceState.deactivating,
-      };
-      if (busyStates.contains(wirelessRepository.getWifiDeviceState())) return;
-
       add(const ScanNetworks());
     });
   }

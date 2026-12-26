@@ -449,6 +449,25 @@ void main() {
         const WirelessState(isWirelessOn: true, isScanning: false),
       ],
     );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'clears isScanning without scanning while the device is connecting',
+      build: () {
+        setupDefaultMocks(mockWirelessRepository);
+        stubWirelessActiveDefaults(mockWirelessRepository);
+        when(
+          () => mockWirelessRepository.getWifiDeviceState(),
+        ).thenReturn(NetworkManagerDeviceState.config);
+        return WirelessBloc(wirelessRepository: mockWirelessRepository);
+      },
+      seed: () => const WirelessState(isWirelessOn: true, isScanning: true),
+      act: (bloc) => bloc.add(const ScanNetworks()),
+      wait: const Duration(milliseconds: 50),
+      expect: () => const [WirelessState(isWirelessOn: true)],
+      verify: (_) {
+        verifyNever(() => mockWirelessRepository.requestScan());
+      },
+    );
   });
 
   group('ConnectToNetworkEvent', () {
@@ -1332,6 +1351,26 @@ void main() {
       ],
       verify: (_) {
         verify(() => mockWirelessRepository.requestScan()).called(1);
+      },
+    );
+
+    blocTest<WirelessBloc, WirelessState>(
+      'StartPeriodicScan does not scan while the device is connecting',
+      build: () {
+        setupDefaultMocks(mockWirelessRepository);
+        stubWirelessActiveDefaults(mockWirelessRepository);
+        // E.g. NetworkManager is joining a saved network by itself.
+        when(
+          () => mockWirelessRepository.getWifiDeviceState(),
+        ).thenReturn(NetworkManagerDeviceState.config);
+        return WirelessBloc(wirelessRepository: mockWirelessRepository);
+      },
+      seed: () => const WirelessState(isWirelessOn: true),
+      act: (bloc) => bloc.add(const StartPeriodicScan()),
+      wait: const Duration(milliseconds: 50),
+      expect: () => const <WirelessState>[],
+      verify: (_) {
+        verifyNever(() => mockWirelessRepository.requestScan());
       },
     );
 
