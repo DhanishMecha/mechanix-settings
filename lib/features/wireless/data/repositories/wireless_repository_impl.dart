@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:collection/collection.dart';
 import 'package:dbus/dbus.dart';
-import 'package:flutter/foundation.dart';
 import 'package:mechanix_settings/core/utils/app_logger.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
@@ -89,7 +88,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
     try {
       final connections = _client.settings.connections;
       final wifiDevice = getWifiDevice();
-      final scannedAps = wifiDevice?.wireless?.accessPoints ?? [];
 
       final Map<String, WifiNetwork> networks = {};
 
@@ -121,13 +119,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
             continue;
           }
 
-          final ap = scannedAps.firstWhereOrNull(
-            (a) => utf8.decode(a.ssid, allowMalformed: true) == ssid,
-          );
-
           final network = await _mapToWifiNetwork(
             name: ssid,
-            ap: ap,
             connection: connection,
             connectionSettings: settings,
           );
@@ -210,7 +203,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
             !savedSsids.contains(ssid) &&
             !seenSsids.contains(ssid)) {
           seenSsids.add(ssid);
-          final mapped = await _mapToWifiNetwork(name: ssid, ap: ap);
+          final mapped = await _mapToWifiNetwork(name: ssid);
           available.add(mapped);
         }
       }
@@ -838,13 +831,28 @@ class WirelessRepositoryImpl implements WirelessRepository {
   /// Maps NetworkManager D-Bus property data into [WifiNetwork] data class.
   Future<WifiNetwork> _mapToWifiNetwork({
     required String name,
-    NetworkManagerAccessPoint? ap,
     NetworkManagerSettingsConnection? connection,
     Map<String, Map<String, DBusValue>>? connectionSettings,
   }) async {
     final settings =
         connectionSettings ??
         (connection != null ? await connection.getSettings() : null);
+
+    final connectionState = await _getConnectionState(name);
+
+    final isConnected = connectionState.isConnected;
+    final wifiDevice = connectionState.device;
+
+    // The access point in use, otherwise the strongest one in range.
+    final wireless = wifiDevice?.wireless;
+    final ap =
+        (isConnected ? wireless?.activeAccessPoint : null) ??
+        maxBy(
+          (wireless?.accessPoints ?? <NetworkManagerAccessPoint>[]).where(
+            (a) => utf8.decode(a.ssid, allowMalformed: true) == name,
+          ),
+          (a) => a.strength,
+        );
 
     final isSecured = await WifiParser.parseSecurity(
       name: name,
@@ -861,11 +869,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
     );
 
     final signalLevel = WifiParser.parseSignalLevel(ap);
-
-    final connectionState = await _getConnectionState(name: name, ap: ap);
-
-    final isConnected = connectionState.isConnected;
-    final wifiDevice = connectionState.device;
 
     final ipSettings = WifiParser.parseIPv4Settings(settings);
 
@@ -1163,10 +1166,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
   /// of that network counts as connected. For which copy is in use (to show
   /// or edit its settings), use [_isActiveOn].
   Future<({bool isConnected, NetworkManagerDevice? device})>
-  _getConnectionState({
-    required String name,
-    NetworkManagerAccessPoint? ap,
-  }) async {
+  _getConnectionState(String name) async {
     try {
       final device = await getWifiDevice();
 
@@ -1174,20 +1174,23 @@ class WirelessRepositoryImpl implements WirelessRepository {
         return (isConnected: false, device: device);
       }
 
-      if (ap != null) {
-        final activeAp = device?.wireless?.activeAccessPoint;
-        if (activeAp != null) {
-          return (
-            isConnected: listEquals(activeAp.ssid, ap.ssid),
-            device: device,
-          );
-        }
+      final activeSsid = device?.wireless?.activeAccessPoint?.ssid ?? const [];
+      if (activeSsid.isNotEmpty) {
+        return (
+          isConnected: utf8.decode(activeSsid, allowMalformed: true) == name,
+          device: device,
+        );
       }
 
+      // The active access point is not known or hides its name: use the
+      // active profile. Its id is only a label, so that is the last resort.
       final activeConnection = device?.activeConnection;
+      final settings = await activeConnection?.connection?.getSettings();
 
       return (
-        isConnected: activeConnection != null && activeConnection.id == name,
+        isConnected: settings != null
+            ? _ssidOf(settings) == name
+            : activeConnection?.id == name,
         device: device,
       );
     } catch (e, stack) {

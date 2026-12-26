@@ -1720,6 +1720,133 @@ void main() {
     });
   });
 
+  group('signal of a network with several access points', () {
+    MockNetworkManagerAccessPoint meshAp(int strength) {
+      final ap = MockNetworkManagerAccessPoint();
+      when(() => ap.ssid).thenReturn(utf8.encode('Mesh'));
+      when(() => ap.strength).thenReturn(strength);
+      when(() => ap.wpaFlags).thenReturn([]);
+      when(() => ap.rsnFlags).thenReturn([]);
+      when(() => ap.flags).thenReturn([]);
+      return ap;
+    }
+
+    void saveMesh() {
+      final connection = MockNetworkManagerSettingsConnection();
+      when(() => connection.unsaved).thenReturn(false);
+      when(
+        () => connection.getSettings(),
+      ).thenAnswer((_) async => {'802-11-wireless': wirelessFor('Mesh')});
+      when(() => mockSettings.connections).thenReturn([connection]);
+      when(() => mockWireless.bitrate).thenReturn(0);
+    }
+
+    test('an available network shows the strongest', () async {
+      final aps = [meshAp(20), meshAp(95), meshAp(50)];
+      when(() => mockWireless.accessPoints).thenReturn(aps);
+
+      final available = await repository.getAvailableNetworks(
+        requestScan: false,
+        savedNetworks: const [],
+      );
+      expect(available.single.rawSignalStrength, 95);
+      expect(available.single.signalLevel, 3);
+    });
+
+    test('a saved network shows the strongest', () async {
+      saveMesh();
+      final aps = [meshAp(20), meshAp(95)];
+      when(() => mockWireless.accessPoints).thenReturn(aps);
+
+      final saved = await repository.getSavedNetworks();
+      expect(saved.single.rawSignalStrength, 95);
+    });
+
+    test('the connected network shows the one in use', () async {
+      saveMesh();
+      final inUse = meshAp(50);
+      final aps = [meshAp(20), meshAp(95), inUse];
+      when(() => mockWireless.accessPoints).thenReturn(aps);
+      when(() => mockWireless.activeAccessPoint).thenReturn(inUse);
+
+      final saved = await repository.getSavedNetworks();
+      expect(saved.single.isConnected, isTrue);
+      expect(saved.single.rawSignalStrength, 50);
+    });
+  });
+
+  group('the connected network, when it is not in the scan list', () {
+    late MockNetworkManagerActiveConnection active;
+
+    /// Saves "Home" under the label [id], and connects the device to it.
+    void connectedToHome({required String id}) {
+      final connection = MockNetworkManagerSettingsConnection();
+      when(() => connection.unsaved).thenReturn(false);
+      when(() => connection.getSettings()).thenAnswer(
+        (_) async => {
+          'connection': {'id': DBusString(id)},
+          '802-11-wireless': wirelessFor('Home'),
+        },
+      );
+      when(() => mockSettings.connections).thenReturn([connection]);
+
+      active = MockNetworkManagerActiveConnection();
+      when(() => active.id).thenReturn(id);
+      when(() => active.connection).thenReturn(connection);
+      when(() => mockWifiDevice.activeConnection).thenReturn(active);
+      when(() => mockWireless.bitrate).thenReturn(0);
+    }
+
+    void activeAccessPoint(String ssid) {
+      final activeAp = MockNetworkManagerAccessPoint();
+      when(() => activeAp.ssid).thenReturn(utf8.encode(ssid));
+      when(() => activeAp.strength).thenReturn(80);
+      when(() => activeAp.wpaFlags).thenReturn([]);
+      when(() => activeAp.rsnFlags).thenReturn([]);
+      when(() => activeAp.flags).thenReturn([]);
+      when(() => mockWireless.activeAccessPoint).thenReturn(activeAp);
+    }
+
+    Future<void> expectHomeConnected({required int strength}) async {
+      final saved = await repository.getSavedNetworks();
+      expect(saved.single.isConnected, isTrue);
+      expect(saved.single.rawSignalStrength, strength);
+
+      final mine = await repository.getMyNetworks(savedNetworks: saved);
+      expect(mine.single.name, 'Home');
+    }
+
+    test('is found by the name of the active access point', () async {
+      connectedToHome(id: 'Home 1');
+      activeAccessPoint('Home');
+
+      await expectHomeConnected(strength: 80);
+    });
+
+    test('is found by its profile when the active access point is not '
+        'known', () async {
+      connectedToHome(id: 'Home 1');
+
+      await expectHomeConnected(strength: 0);
+    });
+
+    test('is found by its profile when the active access point hides its '
+        'name', () async {
+      connectedToHome(id: 'Home 1');
+      activeAccessPoint('');
+
+      await expectHomeConnected(strength: 80);
+    });
+
+    test('is not another network whose label has the same name', () async {
+      connectedToHome(id: 'Home');
+      activeAccessPoint('Office');
+
+      final saved = await repository.getSavedNetworks();
+      expect(saved.single.isConnected, isFalse);
+    });
+  });
+
   group('editing a network saved twice', () {
     late MockNetworkManagerSettingsConnection other;
     late MockNetworkManagerSettingsConnection current;
