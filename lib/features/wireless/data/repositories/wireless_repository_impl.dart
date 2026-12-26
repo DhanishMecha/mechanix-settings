@@ -294,10 +294,30 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
     // NetworkManager fills in the security from the access point and asks
     // the secret agent for the password.
-    return _client.addAndActivateConnection(
-      device: wifiDevice,
-      accessPoint: ap,
+    return _addAndActivate(device: wifiDevice, accessPoint: ap);
+  }
+
+  /// Adds and activates a new profile, returning its active connection.
+  ///
+  /// The nm package only starts waiting for the active connection after
+  /// NetworkManager replies. If it was announced before that, the package
+  /// never completes, so this listens from before the call.
+  Future<NetworkManagerActiveConnection> _addAndActivate({
+    required NetworkManagerDevice device,
+    NetworkManagerAccessPoint? accessPoint,
+    Map<String, Map<String, DBusValue>> connection = const {},
+  }) {
+    final added = _client.activeConnectionAdded.firstWhere(
+      (c) => c.type == '802-11-wireless',
     );
+    return Future.any([
+      added,
+      _client.addAndActivateConnection(
+        device: device,
+        accessPoint: accessPoint,
+        connection: connection,
+      ),
+    ]);
   }
 
   @override
@@ -447,10 +467,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
     );
 
     // Save the connection profile and immediately activate it.
-    return _client.addAndActivateConnection(
-      device: wifiDevice,
-      connection: connection,
-    );
+    return _addAndActivate(device: wifiDevice, connection: connection);
   }
 
   /// Updates autoconnect and Low Data Mode for every saved profile of the

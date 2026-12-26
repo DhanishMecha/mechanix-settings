@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dbus/dbus.dart';
@@ -64,8 +65,10 @@ void main() {
   late MockNetworkManagerDevice mockWifiDevice;
   late MockNetworkManagerDeviceWireless mockWireless;
   late MockNetworkManagerSettings mockSettings;
+  late StreamController<NetworkManagerActiveConnection> connectionAdded;
 
   setUp(() {
+    connectionAdded = StreamController.broadcast();
     mockClient = MockNetworkManagerClient();
     mockWifiDevice = MockNetworkManagerDevice();
     mockWireless = MockNetworkManagerDeviceWireless();
@@ -74,6 +77,9 @@ void main() {
     // Default setups
     when(() => mockClient.devices).thenReturn([mockWifiDevice]);
     when(() => mockClient.settings).thenReturn(mockSettings);
+    when(
+      () => mockClient.activeConnectionAdded,
+    ).thenAnswer((_) => connectionAdded.stream);
     when(
       () => mockWifiDevice.deviceType,
     ).thenReturn(NetworkManagerDeviceType.wifi);
@@ -581,6 +587,51 @@ void main() {
     expect(created['802-11-wireless']!['hidden'], const DBusBoolean(true));
     // Automatic, as the details page shows it.
     expect(created['ipv6']!['method'], const DBusString('auto'));
+  });
+
+  group('a new network whose connection is announced before the reply', () {
+    late MockNetworkManagerActiveConnection attempt;
+
+    setUp(() {
+      final vpn = MockNetworkManagerActiveConnection();
+      when(() => vpn.type).thenReturn('vpn');
+      attempt = MockNetworkManagerActiveConnection();
+      when(() => attempt.type).thenReturn('802-11-wireless');
+
+      // Like the nm package: it listens only after the reply, so it misses
+      // the announcement and never completes.
+      when(
+        () => mockClient.addAndActivateConnection(
+          device: mockWifiDevice,
+          accessPoint: any(named: 'accessPoint'),
+          connection: any(named: 'connection'),
+        ),
+      ).thenAnswer((_) async {
+        connectionAdded
+          ..add(vpn)
+          ..add(attempt);
+        await Future<void>.delayed(Duration.zero);
+        return connectionAdded.stream.first;
+      });
+    });
+
+    test('connectToNetwork returns the attempt', () async {
+      final cafeAp = MockNetworkManagerAccessPoint();
+      when(() => cafeAp.ssid).thenReturn(utf8.encode('Cafe'));
+      when(() => mockWireless.accessPoints).thenReturn([cafeAp]);
+
+      final result = await repository
+          .connectToNetwork('Cafe')
+          .timeout(const Duration(seconds: 1));
+      expect(result, same(attempt));
+    });
+
+    test('addNetwork returns the attempt', () async {
+      final result = await repository
+          .addNetwork('Hidden', WirelessSecurity.wpa2Personal, password: 'pass')
+          .timeout(const Duration(seconds: 1));
+      expect(result, same(attempt));
+    });
   });
 
   group('addNetwork for a network that is already saved', () {
