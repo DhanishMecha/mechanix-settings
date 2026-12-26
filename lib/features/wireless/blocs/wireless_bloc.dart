@@ -333,6 +333,7 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     final saved = await wirelessRepository.getSavedNetworks();
     final mine = await wirelessRepository.getMyNetworks(savedNetworks: saved);
     final available = await wirelessRepository.getAvailableNetworks(
+      requestScan: false,
       savedNetworks: saved,
     );
     return (saved: saved, mine: mine, available: available);

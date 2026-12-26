@@ -363,8 +363,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
   /// Creates and immediately activates a hidden Wi-Fi network profile.
   ///
   /// If a saved profile with the same SSID already exists, it is reused instead
-  /// of creating a duplicate connection, with [security] and [password] saved
-  /// to it when a password was entered.
+  /// of creating a duplicate connection: it is marked hidden, with [security]
+  /// and [password] saved to it when a password was entered.
   ///
   /// Returns the attempt's active connection, for [connectionAttemptState].
   @override
@@ -387,18 +387,30 @@ class WirelessRepositoryImpl implements WirelessRepository {
         'Hidden network profile for $name already exists. Activating it.',
       );
 
-      // Use the password just entered: the saved one may be wrong. The rest
-      // of the profile (IP, DNS, autoconnect) is kept.
-      if (password != null && password.isNotEmpty) {
-        final updated = _withSecurity(
-          await existingConnection.getSettings(),
-          null,
-        );
-        NetworkConnectionBuilder.applySecuritySettings(
-          connection: updated,
-          security: security,
-          password: password,
-        );
+      final settings = await existingConnection.getSettings();
+      final hasPassword = password != null && password.isNotEmpty;
+      final isHidden =
+          settings['802-11-wireless']?['hidden'] == const DBusBoolean(true);
+
+      if (hasPassword || !isHidden) {
+        // Use the password just entered: the saved one may be wrong. The rest
+        // of the profile (IP, DNS, autoconnect) is kept.
+        final updated = hasPassword
+            ? _withSecurity(settings, null)
+            : Map<String, Map<String, DBusValue>>.from(settings);
+        // A profile saved while the network was visible is not marked hidden,
+        // and NetworkManager only looks for hidden networks by name.
+        updated['802-11-wireless'] = {
+          ...?updated['802-11-wireless'],
+          'hidden': const DBusBoolean(true),
+        };
+        if (hasPassword) {
+          NetworkConnectionBuilder.applySecuritySettings(
+            connection: updated,
+            security: security,
+            password: password,
+          );
+        }
         await existingConnection.update(updated);
       }
 
@@ -431,7 +443,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
         'hidden': const DBusBoolean(true),
       },
       'ipv4': {'method': const DBusString('auto')},
-      'ipv6': {'method': const DBusString('ignore')},
+      'ipv6': {'method': const DBusString('auto')},
     };
 
     // Apply security configuration.
@@ -702,7 +714,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
               .toList();
           ipv4Map['dns-search'] = DBusArray(DBusSignature('s'), searchList);
         } else {
+          // NetworkManager 1.42+ also returns the servers as dns-data, and
+          // uses that when dns is missing.
           ipv4Map.remove('dns');
+          ipv4Map.remove('dns-data');
           ipv4Map.remove('dns-search');
           ipv4Map['ignore-auto-dns'] = const DBusBoolean(false);
           ipv4Map.remove('dns-options');
@@ -726,6 +741,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
           );
         } else {
           ipv6Map.remove('dns');
+          ipv6Map.remove('dns-data');
           ipv6Map['ignore-auto-dns'] = const DBusBoolean(false);
         }
         if (oldIpv6 != null || ipv6Servers.isNotEmpty) {

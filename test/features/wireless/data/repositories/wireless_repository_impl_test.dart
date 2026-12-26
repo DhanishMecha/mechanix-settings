@@ -570,12 +570,17 @@ void main() {
 
     await repository.addNetwork('HiddenWifi', WirelessSecurity.wpa2Personal);
 
-    verify(
-      () => mockClient.addAndActivateConnection(
-        device: mockWifiDevice,
-        connection: any(named: 'connection'),
-      ),
-    ).called(1);
+    final created =
+        verify(
+              () => mockClient.addAndActivateConnection(
+                device: mockWifiDevice,
+                connection: captureAny(named: 'connection'),
+              ),
+            ).captured.single
+            as Map<String, Map<String, DBusValue>>;
+    expect(created['802-11-wireless']!['hidden'], const DBusBoolean(true));
+    // Automatic, as the details page shows it.
+    expect(created['ipv6']!['method'], const DBusString('auto'));
   });
 
   group('addNetwork for a network that is already saved', () {
@@ -621,11 +626,45 @@ void main() {
         'key-mgmt': const DBusString('sae'),
         'psk': const DBusString('new password'),
       });
+      expect(updated['802-11-wireless']!['hidden'], const DBusBoolean(true));
       // IP configuration is preserved.
       expect(updated['ipv4']!['method'], const DBusString('manual'));
     });
 
-    test('keeps the saved security when no password was entered', () async {
+    test('without a password, marks the profile hidden and keeps its saved '
+        'security', () async {
+      await repository.addNetwork('HiddenWifi', WirelessSecurity.none);
+
+      final updated =
+          verifyInOrder([
+                () => connection.update(captureAny()),
+                () => mockClient.activateConnection(
+                  connection: connection,
+                  device: mockWifiDevice,
+                ),
+              ]).captured.first.single
+              as Map<String, Map<String, DBusValue>>;
+      expect(updated, {
+        '802-11-wireless': {
+          ...wirelessFor('HiddenWifi'),
+          'hidden': const DBusBoolean(true),
+        },
+        'ipv4': {'method': const DBusString('manual')},
+        '802-11-wireless-security': {'key-mgmt': const DBusString('wpa-psk')},
+      });
+    });
+
+    test('without a password, a profile already marked hidden is not saved '
+        'again', () async {
+      when(() => connection.getSettings()).thenAnswer(
+        (_) async => {
+          '802-11-wireless': {
+            ...wirelessFor('HiddenWifi'),
+            'hidden': const DBusBoolean(true),
+          },
+        },
+      );
+
       await repository.addNetwork('HiddenWifi', WirelessSecurity.none);
 
       verifyNever(() => connection.update(any()));
@@ -1433,6 +1472,47 @@ void main() {
       final ipv6 = savedSettings()['ipv6']!;
       expect(ipv6.containsKey('dns'), isFalse);
       expect(ipv6['ignore-auto-dns'], const DBusBoolean(false));
+    });
+
+    group('NetworkManager 1.42+ also returns the servers as dns-data', () {
+      setUp(() {
+        savedIp(
+          'ipv4',
+          {
+            ...manualDns(['1.1.1.1']),
+            'dns-data': DBusArray.string(['1.1.1.1']),
+          },
+          ipv6: {
+            ...automatic('(ayuay)'),
+            'ignore-auto-dns': const DBusBoolean(true),
+            'dns': DBusArray(DBusSignature('ay'), [cloudflareV6]),
+            'dns-data': DBusArray.string(['2606:4700:4700::1111']),
+          },
+        );
+        stubDnsReconnect();
+      });
+
+      test('automatic DNS clears both', () async {
+        await saveDns(DNSConfigType.automatic, []);
+
+        final settings = savedSettings();
+        for (final ip in ['ipv4', 'ipv6']) {
+          expect(settings[ip]!.containsKey('dns'), isFalse);
+          expect(settings[ip]!.containsKey('dns-data'), isFalse);
+        }
+      });
+
+      test('removing only the IPv6 servers clears both for IPv6', () async {
+        await saveDns(DNSConfigType.manual, ['1.1.1.1']);
+
+        final settings = savedSettings();
+        expect(settings['ipv6']!.containsKey('dns'), isFalse);
+        expect(settings['ipv6']!.containsKey('dns-data'), isFalse);
+        expect(
+          settings['ipv4']!['dns'],
+          DBusArray.uint32([NetworkManagerUtils.ipv4ToUint32('1.1.1.1')]),
+        );
+      });
     });
 
     test('a DNS change on the current network reconnects straight '

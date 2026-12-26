@@ -829,6 +829,14 @@ void main() {
         verify(
           () => mockWirelessRepository.updateNetwork(testWifiNetwork),
         ).called(1);
+        // Reading the lists again must not start a scan: the network may be
+        // reconnecting.
+        verify(
+          () => mockWirelessRepository.getAvailableNetworks(
+            requestScan: false,
+            savedNetworks: any(named: 'savedNetworks'),
+          ),
+        ).called(1);
       },
     );
   });
