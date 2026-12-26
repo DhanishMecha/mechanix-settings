@@ -724,8 +724,12 @@ class WirelessRepositoryImpl implements WirelessRepository {
             : const <String>[];
         final oldIpv6 = settings['ipv6'];
         final ipv6Map = Map<String, DBusValue>.from(oldIpv6 ?? {});
+        // Manual with only IPv4 servers too: otherwise the router's IPv6
+        // servers would still be used.
+        ipv6Map['ignore-auto-dns'] = DBusBoolean(
+          dnsConfigType == DNSConfigType.manual,
+        );
         if (ipv6Servers.isNotEmpty) {
-          ipv6Map['ignore-auto-dns'] = const DBusBoolean(true);
           ipv6Map['dns'] = DBusArray(
             DBusSignature('ay'),
             ipv6Servers
@@ -735,7 +739,6 @@ class WirelessRepositoryImpl implements WirelessRepository {
         } else {
           ipv6Map.remove('dns');
           ipv6Map.remove('dns-data');
-          ipv6Map['ignore-auto-dns'] = const DBusBoolean(false);
         }
         if (oldIpv6 != null || ipv6Servers.isNotEmpty) {
           updatedSettings['ipv6'] = ipv6Map;

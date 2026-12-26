@@ -1455,6 +1455,31 @@ void main() {
       );
     });
 
+    test('manual DNS with only IPv4 servers turns off automatic IPv6 DNS '
+        'too', () async {
+      savedIp('ipv4', automatic('au'), ipv6: automatic('(ayuay)'));
+      stubDnsReconnect();
+
+      await saveDns(DNSConfigType.manual, ['1.1.1.1']);
+
+      final ipv6 = savedSettings()['ipv6']!;
+      expect(ipv6['ignore-auto-dns'], const DBusBoolean(true));
+      expect(ipv6.containsKey('dns'), isFalse);
+    });
+
+    test('saving the same IPv4 servers again turns off automatic IPv6 DNS '
+        'left on before', () async {
+      savedIp('ipv4', manualDns(['1.1.1.1']), ipv6: automatic('(ayuay)'));
+      stubDnsReconnect();
+
+      await saveDns(DNSConfigType.manual, ['1.1.1.1']);
+
+      expect(
+        savedSettings()['ipv6']!['ignore-auto-dns'],
+        const DBusBoolean(true),
+      );
+    });
+
     test('automatic DNS clears the IPv6 DNS servers', () async {
       savedIp(
         'ipv4',
