@@ -555,6 +555,106 @@ void main() {
     );
   });
 
+  group('Scan while pairing or connecting', () {
+    late List<String> calls;
+    late Map<String, Completer<void>> connects;
+
+    setUp(() {
+      calls = [];
+      connects = {
+        testDevice.macAddress: Completer<void>(),
+        testSavedDevice.macAddress: Completer<void>(),
+      };
+      when(() => mockRepository.startDiscovery()).thenAnswer((_) async {
+        calls.add('start');
+      });
+      when(() => mockRepository.stopDiscovery()).thenAnswer((_) async {
+        calls.add('stop');
+      });
+      when(() => mockRepository.pairDevice(any())).thenAnswer((_) async {
+        calls.add('pair');
+      });
+      when(() => mockRepository.connectToDevice(any())).thenAnswer((call) {
+        calls.add('connect');
+        return connects[call.positionalArguments.first]!.future;
+      });
+      bluetoothBloc.emit(const BluetoothState(isBluetoothOn: true));
+    });
+
+    Future<void> add(BluetoothEvent event) async {
+      bluetoothBloc.add(event);
+      await pumpEventQueue();
+    }
+
+    test('stops before pairing and starts again once connected', () async {
+      await add(const ScanBluetoothDevices());
+      await add(ConnectToDeviceEvent(testDevice));
+      expect(calls, ['start', 'stop', 'pair', 'connect']);
+
+      connects[testDevice.macAddress]!.complete();
+      await pumpEventQueue();
+      expect(calls.last, 'start');
+    });
+
+    test('starts again after pairing fails', () async {
+      when(() => mockRepository.pairDevice(any())).thenThrow(Exception('no'));
+
+      await add(const ScanBluetoothDevices());
+      await add(ConnectToDeviceEvent(testDevice));
+      expect(calls, ['start', 'stop', 'start']);
+    });
+
+    test('stays stopped until the last of several devices is done', () async {
+      await add(const ScanBluetoothDevices());
+      await add(ConnectToDeviceEvent(testDevice));
+      await add(ConnectToDeviceEvent(testSavedDevice));
+
+      connects[testDevice.macAddress]!.complete();
+      await pumpEventQueue();
+      expect(calls.where((call) => call == 'start'), hasLength(1));
+
+      connects[testSavedDevice.macAddress]!.completeError(Exception('no'));
+      await pumpEventQueue();
+      expect(calls.where((call) => call == 'start'), hasLength(2));
+      expect(calls.last, 'start');
+    });
+
+    test('stays stopped if the page closed meanwhile', () async {
+      await add(const ScanBluetoothDevices());
+      await add(ConnectToDeviceEvent(testDevice));
+      await add(const StopBluetoothDiscovery());
+
+      connects[testDevice.macAddress]!.complete();
+      await pumpEventQueue();
+      expect(calls.where((call) => call == 'start'), hasLength(1));
+    });
+
+    test('does not start when Bluetooth turns on or the page opens', () async {
+      await add(ConnectToDeviceEvent(testSavedDevice));
+      await add(const ScanBluetoothDevices());
+      await add(const BluetoothPowerChanged(true));
+      expect(calls, ['connect']);
+
+      connects[testSavedDevice.macAddress]!.complete();
+      await pumpEventQueue();
+      expect(calls, ['connect', 'start']);
+    });
+
+    test('stops a scan that was still starting', () async {
+      final started = Completer<void>();
+      when(() => mockRepository.startDiscovery()).thenAnswer((_) {
+        calls.add('start');
+        return started.future;
+      });
+
+      await add(const ScanBluetoothDevices());
+      await add(ConnectToDeviceEvent(testSavedDevice));
+      started.complete();
+      await pumpEventQueue();
+      expect(calls, ['start', 'stop', 'connect', 'stop']);
+    });
+  });
+
   group('DisconnectFromDeviceEvent', () {
     blocTest<BluetoothBloc, BluetoothState>(
       'calls disconnectFromDevice on repository',

@@ -82,9 +82,5 @@ abstract class WirelessRepository {
 
   NetworkManagerConnectivityState getConnectivityState();
 
-  Future<bool> isCaptivePortal();
-
-  Future<void> openCaptivePortal();
-
   Future<void> close();
 }

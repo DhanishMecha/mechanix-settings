@@ -515,65 +515,6 @@ void main() {
       });
     });
 
-    group('Captive portal', () {
-      testWidgets(
-        'dispatches OpenCaptivePortal once a connected network enters portal state',
-        (WidgetTester tester) async {
-          const initial = WirelessState(
-            isWirelessOn: true,
-            connectedNetworkName: 'OfficeWifi 1',
-            myNetworks: [tConnectedNetwork],
-          );
-
-          whenListen(
-            mockWirelessBloc,
-            Stream.fromIterable([
-              initial.copyWith(isCaptivePortal: true),
-              // Further updates while still in portal state must not re-open.
-              initial.copyWith(isCaptivePortal: true, isScanning: true),
-            ]),
-            initialState: initial,
-          );
-
-          await tester.pumpWidget(
-            createWirelessTestWidget(
-              wirelessBloc: mockWirelessBloc,
-              child: const Scaffold(body: WirelessBody()),
-            ),
-          );
-          await tester.pump();
-          await tester.pump();
-
-          verify(
-            () => mockWirelessBloc.add(const OpenCaptivePortal()),
-          ).called(1);
-        },
-      );
-
-      testWidgets('does not open captive portal without a connected network', (
-        WidgetTester tester,
-      ) async {
-        const initial = WirelessState(isWirelessOn: true);
-
-        whenListen(
-          mockWirelessBloc,
-          Stream.fromIterable([initial.copyWith(isCaptivePortal: true)]),
-          initialState: initial,
-        );
-
-        await tester.pumpWidget(
-          createWirelessTestWidget(
-            wirelessBloc: mockWirelessBloc,
-            child: const Scaffold(body: WirelessBody()),
-          ),
-        );
-        await tester.pump();
-        await tester.pump();
-
-        verifyNever(() => mockWirelessBloc.add(const OpenCaptivePortal()));
-      });
-    });
-
     testWidgets(
       'connected network settings opens NetworkDetailScreen with a forget '
       'button and no overflow menu',

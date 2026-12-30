@@ -133,9 +133,6 @@ void main() {
       when(
         () => mockWirelessRepository.forgetNetwork(any()),
       ).thenAnswer((_) async {});
-      when(
-        () => mockWirelessRepository.isCaptivePortal(),
-      ).thenAnswer((_) async => false);
     });
 
     tearDown(() {

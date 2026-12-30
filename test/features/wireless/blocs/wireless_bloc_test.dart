@@ -89,8 +89,6 @@ void main() {
         any(that: anything),
       ),
     ).thenAnswer((_) async {});
-    when(() => repository.isCaptivePortal()).thenAnswer((_) async => false);
-    when(() => repository.openCaptivePortal()).thenAnswer((_) async {});
     when(() => repository.close()).thenAnswer((_) async {});
   }
 
@@ -115,7 +113,6 @@ void main() {
     when(
       () => repository.getWifiDeviceState(),
     ).thenReturn(NetworkManagerDeviceState.activated);
-    when(() => repository.isCaptivePortal()).thenAnswer((_) async => false);
   }
 
   setUp(() {
@@ -1251,40 +1248,6 @@ void main() {
             )
             .having((s) => s.hasNoInternet, 'hasNoInternet', false),
       ],
-    );
-  });
-
-  group('Captive Portal Events', () {
-    blocTest<WirelessBloc, WirelessState>(
-      'LoadWireless detects captive portal and updates state',
-      build: () {
-        setupDefaultMocks(mockWirelessRepository);
-        stubWirelessActiveDefaults(mockWirelessRepository);
-        when(
-          () => mockWirelessRepository.isCaptivePortal(),
-        ).thenAnswer((_) async => true);
-
-        return WirelessBloc(wirelessRepository: mockWirelessRepository);
-      },
-      act: (bloc) => bloc.add(const LoadWireless(requestScan: false)),
-      expect: () => [
-        const WirelessState(isWirelessOn: true, isCaptivePortal: true),
-      ],
-    );
-    blocTest<WirelessBloc, WirelessState>(
-      'OpenCaptivePortal event calls repository openCaptivePortal',
-      build: () {
-        setupDefaultMocks(mockWirelessRepository);
-        when(
-          () => mockWirelessRepository.openCaptivePortal(),
-        ).thenAnswer((_) async {});
-
-        return WirelessBloc(wirelessRepository: mockWirelessRepository);
-      },
-      act: (bloc) => bloc.add(const OpenCaptivePortal()),
-      verify: (_) {
-        verify(() => mockWirelessRepository.openCaptivePortal()).called(1);
-      },
     );
   });
 

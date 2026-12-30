@@ -146,10 +146,6 @@ class ConnectivityStateChangedEvent extends WirelessEvent {
   List<Object?> get props => [connectivityState];
 }
 
-class OpenCaptivePortal extends WirelessEvent {
-  const OpenCaptivePortal();
-}
-
 /// Starts periodic Wi-Fi scanning on behalf of a visible screen that shows
 /// the network list.
 class StartPeriodicScan extends WirelessEvent {

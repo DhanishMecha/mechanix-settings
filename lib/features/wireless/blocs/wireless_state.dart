@@ -25,7 +25,6 @@ class WirelessState extends Equatable {
   final List<WifiNetwork> myNetworks;
   final String? connectingNetworkName;
   final String? connectedNetworkName;
-  final bool isCaptivePortal;
   final WirelessFailure? error;
 
   /// Stored password of the network whose details page was opened last,
@@ -41,7 +40,6 @@ class WirelessState extends Equatable {
     this.myNetworks = const [],
     this.connectingNetworkName,
     this.connectedNetworkName,
-    this.isCaptivePortal = false,
     this.error,
     this.savedPassword,
   });
@@ -73,7 +71,6 @@ class WirelessState extends Equatable {
     List<WifiNetwork>? myNetworks,
     Object? connectingNetworkName = _unset,
     Object? connectedNetworkName = _unset,
-    bool? isCaptivePortal,
     Object? error = _unset,
     ({String networkName, String? password})? savedPassword,
   }) {
@@ -90,7 +87,6 @@ class WirelessState extends Equatable {
       connectedNetworkName: connectedNetworkName == _unset
           ? this.connectedNetworkName
           : connectedNetworkName as String?,
-      isCaptivePortal: isCaptivePortal ?? this.isCaptivePortal,
       error: error == _unset ? this.error : error as WirelessFailure?,
       savedPassword: savedPassword ?? this.savedPassword,
     );
@@ -106,7 +102,6 @@ class WirelessState extends Equatable {
     myNetworks,
     connectingNetworkName,
     connectedNetworkName,
-    isCaptivePortal,
     error,
     savedPassword,
   ];

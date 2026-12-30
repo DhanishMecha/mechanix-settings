@@ -67,7 +67,6 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     on<UpdateDNSSettingsEvent>(_onUpdateDNSSettings);
     on<ForgetNetworkEvent>(_onForgetNetwork);
     on<ConnectivityStateChangedEvent>(_onConnectivityStateChanged);
-    on<OpenCaptivePortal>(_onOpenCaptivePortal);
     on<StartPeriodicScan>(_onStartPeriodicScan);
     on<StopPeriodicScan>(_onStopPeriodicScan);
     on<LoadSavedPassword>(_onLoadSavedPassword, transformer: restartable());
@@ -206,7 +205,6 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
             availableNetworks: [],
             connectedNetworkName: null,
             connectingNetworkName: null,
-            isCaptivePortal: false,
           ),
         );
         return;
@@ -281,8 +279,6 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         }
       }
 
-      final isCaptivePortal = await wirelessRepository.isCaptivePortal();
-
       final newState = state.copyWith(
         isWirelessOn: true,
         savedNetworks: savedNetworks,
@@ -290,7 +286,6 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         availableNetworks: availNets,
         connectedNetworkName: connectedName,
         connectingNetworkName: connectingName,
-        isCaptivePortal: isCaptivePortal,
         error: failure,
       );
 
@@ -373,7 +368,6 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
             isScanning: false,
             connectingNetworkName: null,
             connectedNetworkName: null,
-            isCaptivePortal: false,
             savedNetworks: [],
             myNetworks: [],
             availableNetworks: [],
@@ -675,17 +669,6 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
   void _stopPeriodicScan() {
     _scanTimer?.cancel();
     _scanTimer = null;
-  }
-
-  Future<void> _onOpenCaptivePortal(
-    OpenCaptivePortal event,
-    Emitter<WirelessState> emit,
-  ) async {
-    try {
-      await wirelessRepository.openCaptivePortal();
-    } catch (e, stackTrace) {
-      AppLogger.e('Failed to open captive portal: $e', stack: stackTrace);
-    }
   }
 
   /// Reads the stored password of a network when its details page is

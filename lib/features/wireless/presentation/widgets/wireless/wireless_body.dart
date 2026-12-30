@@ -14,25 +14,14 @@ class WirelessBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<WirelessBloc, WirelessState>(
-      listenWhen: (previous, current) =>
-          !previous.isCaptivePortal &&
-          current.isCaptivePortal &&
-          current.connectedNetworkName != null,
-      listener: (context, state) {
-        // Open the captive portal once after successfully connecting to a
-        // network.
-        context.read<WirelessBloc>().add(const OpenCaptivePortal());
-      },
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(
-          dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse},
-        ),
-        child: const SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [_WirelessToggle(), _WirelessContent()],
-          ),
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(
+        dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse},
+      ),
+      child: const SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [_WirelessToggle(), _WirelessContent()],
         ),
       ),
     );
