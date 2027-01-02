@@ -5,6 +5,7 @@ import 'package:dbus/dbus.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
+import 'package:mechanix_settings/features/wireless/data/models/wifi_adapter.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:mechanix_settings/features/wireless/data/repositories/wireless_repository_impl.dart';
 import 'package:mechanix_settings/features/wireless/data/utils/network_manager_utils.dart';
@@ -87,8 +88,12 @@ void main() {
     when(
       () => mockWifiDevice.state,
     ).thenReturn(NetworkManagerDeviceState.activated);
+    when(() => mockWifiDevice.managed).thenReturn(true);
     when(() => mockWifiDevice.hwAddress).thenReturn('00:11:22:33:44:55');
     when(() => mockWifiDevice.activeConnection).thenReturn(null);
+    when(
+      () => mockWifiDevice.ip6Connectivity,
+    ).thenReturn(NetworkManagerConnectivityState.none);
     when(() => mockWireless.accessPoints).thenReturn([]);
     when(() => mockWireless.activeAccessPoint).thenReturn(null);
     when(() => mockSettings.connections).thenReturn([]);
@@ -597,6 +602,7 @@ void main() {
       when(() => vpn.type).thenReturn('vpn');
       attempt = MockNetworkManagerActiveConnection();
       when(() => attempt.type).thenReturn('802-11-wireless');
+      when(() => attempt.devices).thenReturn([mockWifiDevice]);
 
       // Like the nm package: it listens only after the reply, so it misses
       // the announcement and never completes.
@@ -2209,6 +2215,240 @@ void main() {
       expect(
         repository.updateDNSSettings(gone, DNSConfigType.automatic, [], []),
         throwsStateError,
+      );
+    });
+  });
+
+  group('several adapters', () {
+    late MockNetworkManagerDevice usb;
+    late MockNetworkManagerDeviceWireless usbWireless;
+
+    setUp(() {
+      usb = MockNetworkManagerDevice();
+      usbWireless = MockNetworkManagerDeviceWireless();
+      when(() => usb.deviceType).thenReturn(NetworkManagerDeviceType.wifi);
+      when(() => usb.managed).thenReturn(true);
+      when(() => usb.state).thenReturn(NetworkManagerDeviceState.disconnected);
+      when(() => usb.interface).thenReturn('wlan1');
+      when(() => usb.wireless).thenReturn(usbWireless);
+      when(() => usb.activeConnection).thenReturn(null);
+      when(() => usbWireless.permHwAddress).thenReturn('AA:BB:CC:00:00:01');
+      when(() => usbWireless.accessPoints).thenReturn([]);
+      when(() => mockWifiDevice.interface).thenReturn('wlan0');
+      when(() => mockWireless.permHwAddress).thenReturn('00:11:22:33:44:55');
+    });
+
+    void builtInIs(NetworkManagerDeviceState state) =>
+        when(() => mockWifiDevice.state).thenReturn(state);
+
+    void present(List<NetworkManagerDevice> devices) =>
+        when(() => mockClient.devices).thenReturn(devices);
+
+    test('starts on the connected one, otherwise on the first', () {
+      present([usb, mockWifiDevice]);
+      expect(repository.getWifiDevice(), mockWifiDevice);
+
+      builtInIs(NetworkManagerDeviceState.disconnected);
+      expect(WirelessRepositoryImpl(client: mockClient).getWifiDevice(), usb);
+    });
+
+    test('leaves out an unmanaged one until it is managed', () {
+      when(() => usb.managed).thenReturn(false);
+      builtInIs(NetworkManagerDeviceState.disconnected);
+      present([usb, mockWifiDevice]);
+      expect(repository.getWifiDevice(), mockWifiDevice);
+      expect(repository.getAdapters().map((a) => a.interface), ['wlan0']);
+      expect(() => repository.useAdapter('wlan1'), throwsException);
+
+      // Now like one that was just added.
+      when(() => usb.managed).thenReturn(true);
+      expect(repository.getWifiDevice(), usb);
+      expect(repository.getAdapters().map((a) => a.interface), [
+        'wlan1',
+        'wlan0',
+      ]);
+    });
+
+    test('changes are reported for unmanaged ones too', () async {
+      final builtInEvents = StreamController<List<String>>.broadcast();
+      final usbEvents = StreamController<List<String>>.broadcast();
+      when(
+        () => mockWifiDevice.propertiesChanged,
+      ).thenAnswer((_) => builtInEvents.stream);
+      when(() => usb.propertiesChanged).thenAnswer((_) => usbEvents.stream);
+      when(() => usb.managed).thenReturn(false);
+      present([mockWifiDevice, usb]);
+
+      final events = <List<String>>[];
+      final subscription = repository.getAdapterEventsStream().listen(
+        events.add,
+      );
+      builtInEvents.add(['State']);
+      usbEvents.add(['Managed']);
+      await pumpEventQueue();
+      expect(
+        events,
+        unorderedEquals([
+          ['State'],
+          ['Managed'],
+        ]),
+      );
+
+      await subscription.cancel();
+      expect(builtInEvents.hasListener, isFalse);
+      expect(usbEvents.hasListener, isFalse);
+    });
+
+    test('stays in use when it disconnects and another connects', () {
+      present([mockWifiDevice, usb]);
+      expect(repository.getWifiDevice(), mockWifiDevice);
+
+      builtInIs(NetworkManagerDeviceState.disconnected);
+      when(() => usb.state).thenReturn(NetworkManagerDeviceState.activated);
+      expect(repository.getWifiDevice(), mockWifiDevice);
+    });
+
+    test('an added one takes over only from an idle one', () {
+      for (final (state, expected) in [
+        (NetworkManagerDeviceState.activated, mockWifiDevice),
+        (NetworkManagerDeviceState.needAuth, mockWifiDevice),
+        (NetworkManagerDeviceState.disconnected, usb),
+      ]) {
+        builtInIs(state);
+        present([mockWifiDevice]);
+        final repository = WirelessRepositoryImpl(client: mockClient)
+          ..getWifiDevice();
+        present([mockWifiDevice, usb]);
+        expect(repository.getWifiDevice(), expected, reason: '$state');
+      }
+    });
+
+    test('an added one does not replace the chosen one', () {
+      builtInIs(NetworkManagerDeviceState.disconnected);
+      present([mockWifiDevice]);
+      repository.useAdapter('wlan0');
+      repository.getWifiDevice();
+
+      present([mockWifiDevice, usb]);
+      expect(repository.getWifiDevice(), mockWifiDevice);
+    });
+
+    test('a removed one is replaced by one that is left', () {
+      present([mockWifiDevice, usb]);
+      repository.useAdapter('wlan1');
+      expect(repository.getWifiDevice(), usb);
+
+      present([mockWifiDevice]);
+      expect(repository.getWifiDevice(), mockWifiDevice);
+
+      present([]);
+      expect(repository.getWifiDevice(), isNull);
+      expect(repository.getAdapters(), isEmpty);
+    });
+
+    test('choosing one changes the one in use', () {
+      present([mockWifiDevice, usb]);
+      repository.useAdapter('wlan1');
+
+      expect(repository.getAdapters(), const [
+        WifiAdapter(interface: 'wlan0', address: '00:11:22:33:44:55'),
+        WifiAdapter(
+          interface: 'wlan1',
+          address: 'AA:BB:CC:00:00:01',
+          isInUse: true,
+        ),
+      ]);
+      expect(() => repository.useAdapter('wlan9'), throwsException);
+    });
+
+    test('a connection another adapter starts is not our attempt', () async {
+      present([mockWifiDevice, usb]);
+      final other = MockNetworkManagerActiveConnection();
+      when(() => other.type).thenReturn('802-11-wireless');
+      when(() => other.devices).thenReturn([mockWifiDevice]);
+      final attempt = MockNetworkManagerActiveConnection();
+      when(() => attempt.type).thenReturn('802-11-wireless');
+      when(() => attempt.devices).thenReturn([usb]);
+      when(
+        () => mockClient.addAndActivateConnection(
+          device: usb,
+          accessPoint: any(named: 'accessPoint'),
+          connection: any(named: 'connection'),
+        ),
+      ).thenAnswer((_) {
+        connectionAdded
+          ..add(other)
+          ..add(attempt);
+        return Completer<NetworkManagerActiveConnection>().future;
+      });
+      repository.useAdapter('wlan1');
+
+      final result = await repository
+          .addNetwork('Hidden', WirelessSecurity.wpa2Personal, password: 'pass')
+          .timeout(const Duration(seconds: 1));
+      expect(result, same(attempt));
+    });
+
+    test('connects with a profile the adapter can use', () async {
+      MockNetworkManagerSettingsConnection profile({
+        String? interface,
+        List<int>? mac,
+      }) {
+        final connection = MockNetworkManagerSettingsConnection();
+        when(() => connection.unsaved).thenReturn(false);
+        when(() => connection.getSettings()).thenAnswer(
+          (_) async => {
+            'connection': {
+              if (interface != null) 'interface-name': DBusString(interface),
+            },
+            '802-11-wireless': {
+              ...wirelessFor('Home'),
+              if (mac != null) 'mac-address': DBusArray.byte(mac),
+            },
+          },
+        );
+        return connection;
+      }
+
+      final otherInterface = profile(interface: 'wlan0');
+      final otherAddress = profile(mac: [0x00, 0x11, 0x22, 0x33, 0x44, 0x55]);
+      final fitting = profile(
+        interface: 'wlan1',
+        mac: [0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x01],
+      );
+      when(
+        () => mockSettings.connections,
+      ).thenAnswer((_) => [otherInterface, otherAddress, fitting]);
+      final attempt = MockNetworkManagerActiveConnection();
+      when(
+        () => mockClient.activateConnection(connection: fitting, device: usb),
+      ).thenAnswer((_) async => attempt);
+      present([mockWifiDevice, usb]);
+      repository.useAdapter('wlan1');
+
+      expect(await repository.connectToNetwork('Home'), same(attempt));
+    });
+
+    test('connectivity is that of the adapter in use', () {
+      present([mockWifiDevice, usb]);
+      when(
+        () => mockWifiDevice.ip4Connectivity,
+      ).thenReturn(NetworkManagerConnectivityState.full);
+      when(
+        () => usb.ip4Connectivity,
+      ).thenReturn(NetworkManagerConnectivityState.limited);
+      when(
+        () => usb.ip6Connectivity,
+      ).thenReturn(NetworkManagerConnectivityState.none);
+
+      expect(
+        repository.getConnectivityState(),
+        NetworkManagerConnectivityState.full,
+      );
+      repository.useAdapter('wlan1');
+      expect(
+        repository.getConnectivityState(),
+        NetworkManagerConnectivityState.limited,
       );
     });
   });

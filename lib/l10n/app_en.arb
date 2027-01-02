@@ -371,6 +371,16 @@
       }
     }
   },
+  "wifiAdapter": "Adapter",
+  "wifiAdapterSwitchFailed": "Failed to switch Wi-Fi adapter",
+  "wifiAdapterBusy": "Wait for {networkName} to finish connecting",
+  "@wifiAdapterBusy": {
+    "placeholders": {
+      "networkName": {
+        "type": "String"
+      }
+    }
+  },
   "bluetoothSendTitle": "Send via Bluetooth",
   "bluetoothSendTurnOn": "Turn on Bluetooth to send files",
   "bluetoothSendNoFiles": "There are no files to send",

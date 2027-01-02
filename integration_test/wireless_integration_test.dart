@@ -86,6 +86,10 @@ void main() {
       mockWirelessRepository = MockWirelessRepository();
 
       when(() => mockWirelessRepository.init()).thenAnswer((_) async {});
+      when(() => mockWirelessRepository.getAdapters()).thenReturn([]);
+      when(
+        () => mockWirelessRepository.getAdapterEventsStream(),
+      ).thenAnswer((_) => const Stream<List<String>>.empty());
       when(() => mockWirelessRepository.close()).thenAnswer((_) async {});
       when(() => mockWirelessRepository.isWirelessEnabled()).thenReturn(false);
       when(

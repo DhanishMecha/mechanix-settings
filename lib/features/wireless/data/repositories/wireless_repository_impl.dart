@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:dbus/dbus.dart';
 import 'package:mechanix_settings/core/utils/app_logger.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
+import 'package:mechanix_settings/features/wireless/data/models/wifi_adapter.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:mechanix_settings/features/wireless/data/utils/network_connection_builder.dart';
 import 'package:mechanix_settings/features/wireless/data/utils/network_manager_utils.dart';
@@ -68,14 +69,97 @@ class WirelessRepositoryImpl implements WirelessRepository {
     await _client.setWirelessEnabled(enable);
   }
 
-  /// Retrieves the active Wi-Fi device configured in the NetworkManager client.
+  /// The adapter in use, see [getWifiDevice].
+  NetworkManagerDevice? _device;
+
+  /// Whether the user chose [_device], which keeps its place over added ones.
+  bool _deviceChosen = false;
+
+  /// The adapters present at the last [getWifiDevice], to notice added ones.
+  List<NetworkManagerDevice> _knownDevices = const [];
+
+  static const _idleStates = {
+    NetworkManagerDeviceState.unknown,
+    NetworkManagerDeviceState.unmanaged,
+    NetworkManagerDeviceState.unavailable,
+    NetworkManagerDeviceState.disconnected,
+    NetworkManagerDeviceState.failed,
+  };
+
+  Iterable<NetworkManagerDevice> get _allWifiDevices => _client.devices.where(
+    (d) => d.deviceType == NetworkManagerDeviceType.wifi,
+  );
+
+  /// The adapters to choose from. NetworkManager cannot connect through an
+  /// unmanaged one, such as the hotspot interface of the built-in adapter.
+  List<NetworkManagerDevice> get _wifiDevices =>
+      _allWifiDevices.where((d) => d.managed).toList();
+
+  /// The Wi-Fi adapter in use: at first the connected one, otherwise the
+  /// first. It stays in use until it is removed, the user chooses another, or
+  /// one is added while it is idle and was not chosen.
   @override
   NetworkManagerDevice? getWifiDevice() {
     if (!_connected) return null;
-    final devices = _client.devices;
-    return devices.firstWhereOrNull(
-      (d) => d.deviceType == NetworkManagerDeviceType.wifi,
+    final devices = _wifiDevices;
+    final current = devices.firstWhereOrNull((d) => d == _device);
+    final added = devices.firstWhereOrNull((d) => !_knownDevices.contains(d));
+    _knownDevices = devices;
+
+    if (current == null) {
+      _deviceChosen = false;
+      _device =
+          devices.firstWhereOrNull(
+            (d) => d.state == NetworkManagerDeviceState.activated,
+          ) ??
+          devices.firstOrNull;
+    } else if (added != null &&
+        !_deviceChosen &&
+        _idleStates.contains(current.state)) {
+      _device = added;
+    }
+    return _device;
+  }
+
+  @override
+  List<WifiAdapter> getAdapters() {
+    final inUse = getWifiDevice();
+    if (inUse == null) return [];
+    return [
+      for (final device in _wifiDevices)
+        WifiAdapter(
+          interface: device.interface,
+          address: device.wireless?.permHwAddress ?? '',
+          isInUse: device == inUse,
+        ),
+    ];
+  }
+
+  @override
+  void useAdapter(String interface) {
+    if (!_connected) throw StateError('Not connected to NetworkManager');
+    final device = _wifiDevices.firstWhereOrNull(
+      (d) => d.interface == interface,
     );
+    if (device == null) throw Exception('Wi-Fi adapter not found: $interface');
+    _device = device;
+    _deviceChosen = true;
+  }
+
+  @override
+  Stream<List<String>> getAdapterEventsStream() {
+    if (!_connected) return const Stream.empty();
+    return Stream.multi((controller) {
+      final subscriptions = [
+        for (final device in _allWifiDevices)
+          device.propertiesChanged.listen(controller.add),
+      ];
+      controller.onCancel = () {
+        for (final subscription in subscriptions) {
+          subscription.cancel();
+        }
+      };
+    });
   }
 
   /// Gets all saved Wi-Fi connections from NetworkManager settings,
@@ -239,6 +323,7 @@ class WirelessRepositoryImpl implements WirelessRepository {
     final existingConnection = await _findExistingConnection(
       accessPoint: ap,
       ssid: name,
+      device: wifiDevice,
     );
 
     if (existingConnection != null) {
@@ -307,7 +392,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
     Map<String, Map<String, DBusValue>> connection = const {},
   }) {
     final added = _client.activeConnectionAdded.firstWhere(
-      (c) => c.type == '802-11-wireless',
+      // Another adapter may be joining a network of its own.
+      (c) =>
+          c.type == '802-11-wireless' &&
+          (c.devices.isEmpty || c.devices.contains(device)),
     );
     return Future.any([
       added,
@@ -393,7 +481,10 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
     // Reuse an existing connection profile for this hidden network if one
     // already exists. This avoids creating duplicate saved connections.
-    final existingConnection = await _findExistingConnection(ssid: name);
+    final existingConnection = await _findExistingConnection(
+      ssid: name,
+      device: wifiDevice,
+    );
     if (existingConnection != null) {
       AppLogger.i(
         'Hidden network profile for $name already exists. Activating it.',
@@ -1066,11 +1157,34 @@ class WirelessRepositoryImpl implements WirelessRepository {
     NetworkManagerSettingsConnection connection,
   ) => device.activeConnection?.connection == connection;
 
+  /// Whether a profile's [settings] allow it on [device]: a profile can be
+  /// tied to one adapter by its interface or its permanent address.
+  static bool _canUse(
+    NetworkManagerDevice device,
+    Map<String, Map<String, DBusValue>> settings,
+  ) {
+    final interface = settings['connection']?['interface-name'];
+    if (interface is DBusString &&
+        interface.value.isNotEmpty &&
+        interface.value != device.interface) {
+      return false;
+    }
+
+    final mac = settings['802-11-wireless']?['mac-address'];
+    if (mac is! DBusArray || mac.children.isEmpty) return true;
+    final address = mac.children
+        .whereType<DBusByte>()
+        .map((b) => b.value.toRadixString(16).padLeft(2, '0'))
+        .join(':');
+    return address == device.wireless?.permHwAddress.toLowerCase();
+  }
+
   /// Searches for an existing NetworkManager connection settings profile with matching SSID,
-  /// the connected one first.
+  /// the connected one first. With [device], only one it can use.
   Future<NetworkManagerSettingsConnection?> _findExistingConnection({
     NetworkManagerAccessPoint? accessPoint,
     String? ssid,
+    NetworkManagerDevice? device,
   }) async {
     final targetSsid = accessPoint != null
         ? utf8.decode(accessPoint.ssid, allowMalformed: true)
@@ -1094,7 +1208,8 @@ class WirelessRepositoryImpl implements WirelessRepository {
             .toList();
         final connectionSsid = utf8.decode(ssidBytes, allowMalformed: true);
 
-        if (connectionSsid == targetSsid) {
+        if (connectionSsid == targetSsid &&
+            (device == null || _canUse(device, settings))) {
           return connection;
         }
       } catch (e) {
@@ -1344,8 +1459,18 @@ class WirelessRepositoryImpl implements WirelessRepository {
 
   @override
   NetworkManagerConnectivityState getConnectivityState() {
-    if (!_connected) return NetworkManagerConnectivityState.unknown;
-    return _client.connectivity;
+    final device = getWifiDevice();
+    if (device == null) return NetworkManagerConnectivityState.unknown;
+    final states = {device.ip4Connectivity, device.ip6Connectivity};
+    // Either IP version is enough. Unknown comes before none: IPv6 is often
+    // none while IPv4 has not been checked yet.
+    return const [
+      NetworkManagerConnectivityState.full,
+      NetworkManagerConnectivityState.portal,
+      NetworkManagerConnectivityState.limited,
+      NetworkManagerConnectivityState.unknown,
+      NetworkManagerConnectivityState.none,
+    ].firstWhere(states.contains);
   }
 
   @override

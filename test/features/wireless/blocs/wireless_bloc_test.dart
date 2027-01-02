@@ -4,6 +4,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mechanix_settings/features/wireless/blocs/wireless_bloc.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
+import 'package:mechanix_settings/features/wireless/data/models/wifi_adapter.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:mechanix_settings/features/wireless/data/repositories/wireless_repository.dart';
 import 'package:mocktail/mocktail.dart';
@@ -40,6 +41,10 @@ void main() {
 
   void setupDefaultMocks(MockWirelessRepository repository) {
     when(() => repository.init()).thenAnswer((_) async {});
+    when(() => repository.getAdapters()).thenReturn([]);
+    when(
+      () => repository.getAdapterEventsStream(),
+    ).thenAnswer((_) => const Stream<List<String>>.empty());
     when(() => repository.isWirelessEnabled()).thenReturn(false);
     when(() => repository.requestScan()).thenAnswer((_) async {});
     when(
@@ -199,6 +204,143 @@ void main() {
         ).called(1);
       },
     );
+  });
+
+  group('adapters', () {
+    const wlan0 = WifiAdapter(interface: 'wlan0', address: 'A', isInUse: true);
+    const wlan1 = WifiAdapter(interface: 'wlan1', address: 'B');
+    const switched = [
+      WifiAdapter(interface: 'wlan0', address: 'A'),
+      WifiAdapter(interface: 'wlan1', address: 'B', isInUse: true),
+    ];
+    late StreamController<List<String>> clientEvents;
+    late StreamController<List<String>> oldDevice;
+    late StreamController<List<String>> newDevice;
+    late WirelessBloc bloc;
+
+    Future<void> settle() => Future.delayed(const Duration(milliseconds: 20));
+
+    setUp(() async {
+      clientEvents = StreamController.broadcast();
+      oldDevice = StreamController.broadcast();
+      newDevice = StreamController.broadcast();
+      setupDefaultMocks(mockWirelessRepository);
+      stubWirelessActiveDefaults(mockWirelessRepository);
+      when(
+        () => mockWirelessRepository.getWifiEventsStream(),
+      ).thenAnswer((_) => clientEvents.stream);
+      when(
+        () => mockWirelessRepository.getDeviceEventsStream(),
+      ).thenAnswer((_) => oldDevice.stream);
+      when(
+        () => mockWirelessRepository.getAdapters(),
+      ).thenReturn([wlan0, wlan1]);
+      bloc = WirelessBloc(wirelessRepository: mockWirelessRepository);
+      addTearDown(bloc.close);
+      bloc.add(InitWifi());
+      await settle();
+    });
+
+    void adapterInUseBecomesWlan1() {
+      when(() => mockWirelessRepository.getAdapters()).thenReturn(switched);
+      when(
+        () => mockWirelessRepository.getDeviceEventsStream(),
+      ).thenAnswer((_) => newDevice.stream);
+    }
+
+    test('are known after start-up', () {
+      expect(bloc.state.adapters, [wlan0, wlan1]);
+    });
+
+    test('follows the adapter that takes over on a change', () async {
+      adapterInUseBecomesWlan1();
+      clientEvents.add(['Devices']);
+      await settle();
+
+      expect(bloc.state.adapters, switched);
+      expect(oldDevice.hasListener, isFalse);
+      expect(newDevice.hasListener, isTrue);
+    });
+
+    test('shows an adapter once it is managed and has its name', () async {
+      final adapterEvents = StreamController<List<String>>.broadcast();
+      when(
+        () => mockWirelessRepository.getAdapterEventsStream(),
+      ).thenAnswer((_) => adapterEvents.stream);
+      when(() => mockWirelessRepository.getAdapters()).thenReturn([wlan0]);
+      clientEvents.add(['Devices']);
+      await settle();
+      expect(bloc.state.adapters, [wlan0]);
+
+      for (final (event, adapters) in [
+        ('Managed', [wlan0, wlan1]),
+        ('Interface', switched),
+      ]) {
+        when(() => mockWirelessRepository.getAdapters()).thenReturn(adapters);
+        adapterEvents.add(['State']);
+        await settle();
+        expect(bloc.state.adapters, isNot(adapters));
+
+        adapterEvents.add([event]);
+        await settle();
+        expect(bloc.state.adapters, adapters, reason: event);
+      }
+    });
+
+    test('follows and loads the chosen adapter', () async {
+      when(
+        () => mockWirelessRepository.useAdapter('wlan1'),
+      ).thenAnswer((_) => adapterInUseBecomesWlan1());
+      when(
+        () => mockWirelessRepository.getSavedNetworks(),
+      ).thenAnswer((_) async => [testWifiNetwork]);
+
+      bloc.add(const SelectWifiAdapter('wlan1'));
+      await settle();
+
+      expect(bloc.state.adapters, switched);
+      expect(bloc.state.savedNetworks, [testWifiNetwork]);
+      expect(oldDevice.hasListener, isFalse);
+      expect(newDevice.hasListener, isTrue);
+    });
+
+    test('keeps the adapter while connecting', () async {
+      when(
+        () => mockWirelessRepository.connectToNetwork(any()),
+      ).thenAnswer((_) async => MockActiveConnection());
+      bloc.add(const ConnectToNetworkEvent('Home'));
+      await settle();
+
+      bloc.add(const SelectWifiAdapter('wlan1'));
+      await settle();
+
+      verifyNever(() => mockWirelessRepository.useAdapter(any()));
+    });
+
+    test('reports a failed switch', () async {
+      when(
+        () => mockWirelessRepository.useAdapter('wlan1'),
+      ).thenThrow(Exception('gone'));
+
+      bloc.add(const SelectWifiAdapter('wlan1'));
+      await settle();
+
+      expect(bloc.state.error?.type, WirelessErrorType.adapterSwitchFailed);
+      expect(bloc.state.adapters, [wlan0, wlan1]);
+    });
+
+    test('shows a change in the connectivity of the adapter', () async {
+      when(
+        () => mockWirelessRepository.getConnectivityState(),
+      ).thenReturn(NetworkManagerConnectivityState.limited);
+      oldDevice.add(['Ip4Connectivity']);
+      await settle();
+
+      expect(
+        bloc.state.connectivityState,
+        NetworkManagerConnectivityState.limited,
+      );
+    });
   });
 
   group('LoadWireless', () {

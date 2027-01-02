@@ -6,6 +6,7 @@ import 'package:mechanix_settings/features/wireless/blocs/wireless_bloc.dart';
 import 'package:mechanix_settings/features/wireless/presentation/widgets/wireless/current_network_tiles.dart';
 import 'package:mechanix_settings/features/wireless/presentation/widgets/wireless/network_action_tiles.dart';
 import 'package:mechanix_settings/features/wireless/presentation/widgets/wireless/network_lists.dart';
+import 'package:mechanix_settings/features/wireless/presentation/widgets/wireless/wifi_adapter_tile.dart';
 import 'package:mechanix_settings/l10n/app_localizations.dart';
 import 'package:widgets/widgets.dart';
 
@@ -76,6 +77,9 @@ class _WirelessContent extends StatelessWidget {
         return const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Adapter choice, when there are two or more
+            WifiAdapterTile(),
+
             ConnectedNetworkTile(),
             SizedBox(height: 12),
 

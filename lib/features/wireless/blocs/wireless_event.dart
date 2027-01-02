@@ -146,6 +146,22 @@ class ConnectivityStateChangedEvent extends WirelessEvent {
   List<Object?> get props => [connectivityState];
 }
 
+/// Adapters were added, removed, renamed, or became managed or unmanaged.
+class WifiAdaptersChanged extends WirelessEvent {
+  const WifiAdaptersChanged();
+}
+
+/// Works through the adapter with [interface] from now on, until the app
+/// closes.
+class SelectWifiAdapter extends WirelessEvent {
+  final String interface;
+
+  const SelectWifiAdapter(this.interface);
+
+  @override
+  List<Object?> get props => [interface];
+}
+
 /// Starts periodic Wi-Fi scanning on behalf of a visible screen that shows
 /// the network list.
 class StartPeriodicScan extends WirelessEvent {

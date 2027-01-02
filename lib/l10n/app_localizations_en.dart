@@ -593,6 +593,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get wifiAdapter => 'Adapter';
+
+  @override
+  String get wifiAdapterSwitchFailed => 'Failed to switch Wi-Fi adapter';
+
+  @override
+  String wifiAdapterBusy(String networkName) {
+    return 'Wait for $networkName to finish connecting';
+  }
+
+  @override
   String get bluetoothSendTitle => 'Send via Bluetooth';
 
   @override

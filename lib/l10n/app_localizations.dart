@@ -1144,6 +1144,24 @@ abstract class AppLocalizations {
   /// **'Wait for {deviceName} to finish connecting'**
   String bluetoothAdapterBusy(String deviceName);
 
+  /// No description provided for @wifiAdapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Adapter'**
+  String get wifiAdapter;
+
+  /// No description provided for @wifiAdapterSwitchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to switch Wi-Fi adapter'**
+  String get wifiAdapterSwitchFailed;
+
+  /// No description provided for @wifiAdapterBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for {networkName} to finish connecting'**
+  String wifiAdapterBusy(String networkName);
+
   /// No description provided for @bluetoothSendTitle.
   ///
   /// In en, this message translates to:

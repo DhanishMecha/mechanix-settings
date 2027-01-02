@@ -96,6 +96,9 @@ class _WirelessScreenState extends State<WirelessScreen> {
                   message = l10n.forgetNetworkFailed;
                 }
                 break;
+              case WirelessErrorType.adapterSwitchFailed:
+                message = l10n.wifiAdapterSwitchFailed;
+                break;
             }
 
             MechanixSnackbar.text(

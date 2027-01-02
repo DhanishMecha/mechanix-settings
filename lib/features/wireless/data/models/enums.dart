@@ -165,6 +165,7 @@ enum WirelessErrorType {
   addNetworkFailed,
   saveSettingsFailed,
   forgetNetworkFailed,
+  adapterSwitchFailed,
 }
 
 /// Progress of one connection attempt.

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
+import 'package:mechanix_settings/features/wireless/data/models/wifi_adapter.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:nm/nm.dart';
 
@@ -13,7 +14,18 @@ abstract class WirelessRepository {
 
   Future<void> requestScan();
 
+  /// The Wi-Fi adapter in use.
   NetworkManagerDevice? getWifiDevice();
+
+  List<WifiAdapter> getAdapters();
+
+  /// Works through the adapter with [interface] from now on, until the app
+  /// closes or the adapter is removed.
+  void useAdapter(String interface);
+
+  /// Changes to the properties of any Wi-Fi adapter present now, including
+  /// those [getAdapters] leaves out.
+  Stream<List<String>> getAdapterEventsStream();
 
   Future<List<WifiNetwork>> getSavedNetworks();
 
@@ -80,6 +92,7 @@ abstract class WirelessRepository {
     required List<WifiNetwork> savedNetworks,
   });
 
+  /// Whether the adapter in use reaches the internet.
   NetworkManagerConnectivityState getConnectivityState();
 
   Future<void> close();

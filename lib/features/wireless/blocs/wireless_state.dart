@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:mechanix_settings/features/wireless/data/models/enums.dart';
+import 'package:mechanix_settings/features/wireless/data/models/wifi_adapter.dart';
 import 'package:mechanix_settings/features/wireless/data/models/wifi_network.dart';
 import 'package:nm/nm.dart';
 
@@ -18,6 +19,7 @@ class WirelessState extends Equatable {
   static const _unset = Object();
 
   final bool isWirelessOn;
+  final List<WifiAdapter> adapters;
   final NetworkManagerConnectivityState connectivityState;
   final bool isScanning;
   final List<WifiNetwork> savedNetworks;
@@ -33,6 +35,7 @@ class WirelessState extends Equatable {
 
   const WirelessState({
     this.isWirelessOn = false,
+    this.adapters = const [],
     this.connectivityState = NetworkManagerConnectivityState.unknown,
     this.isScanning = false,
     this.savedNetworks = const [],
@@ -64,6 +67,7 @@ class WirelessState extends Equatable {
 
   WirelessState copyWith({
     bool? isWirelessOn,
+    List<WifiAdapter>? adapters,
     NetworkManagerConnectivityState? connectivityState,
     bool? isScanning,
     List<WifiNetwork>? savedNetworks,
@@ -76,6 +80,7 @@ class WirelessState extends Equatable {
   }) {
     return WirelessState(
       isWirelessOn: isWirelessOn ?? this.isWirelessOn,
+      adapters: adapters ?? this.adapters,
       connectivityState: connectivityState ?? this.connectivityState,
       isScanning: isScanning ?? this.isScanning,
       savedNetworks: savedNetworks ?? this.savedNetworks,
@@ -95,6 +100,7 @@ class WirelessState extends Equatable {
   @override
   List<Object?> get props => [
     isWirelessOn,
+    adapters,
     connectivityState,
     isScanning,
     savedNetworks,

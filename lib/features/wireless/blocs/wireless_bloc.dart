@@ -22,6 +22,7 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
   StreamSubscription? _wifiEventsSub;
   StreamSubscription? _deviceEventsSub;
   StreamSubscription? _wirelessEventsSub;
+  StreamSubscription? _adapterEventsSub;
 
   /// Interval between background scans while a network list is visible.
   static const periodicScanInterval = Duration(seconds: 10);
@@ -67,6 +68,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
     on<UpdateDNSSettingsEvent>(_onUpdateDNSSettings);
     on<ForgetNetworkEvent>(_onForgetNetwork);
     on<ConnectivityStateChangedEvent>(_onConnectivityStateChanged);
+    on<WifiAdaptersChanged>(_onAdaptersChanged);
+    on<SelectWifiAdapter>(_onSelectAdapter);
     on<StartPeriodicScan>(_onStartPeriodicScan);
     on<StopPeriodicScan>(_onStopPeriodicScan);
     on<LoadSavedPassword>(_onLoadSavedPassword, transformer: restartable());
@@ -79,7 +82,11 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
       final enabled = wirelessRepository.isWirelessEnabled();
       final connectivity = wirelessRepository.getConnectivityState();
       emit(
-        state.copyWith(isWirelessOn: enabled, connectivityState: connectivity),
+        state.copyWith(
+          isWirelessOn: enabled,
+          connectivityState: connectivity,
+          adapters: wirelessRepository.getAdapters(),
+        ),
       );
       await _subscribeToStreams();
       // Load what NetworkManager already knows; no scan at app start. The
@@ -101,12 +108,11 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
 
     try {
       final wifiEventsStream = wirelessRepository.getWifiEventsStream();
-      final deviceEventsStream = wirelessRepository.getDeviceEventsStream();
-      final wirelessEventsStream = wirelessRepository
-          .getWirelessDeviceEventsStream();
 
       // Listen to global NetworkManager client property changes
       _wifiEventsSub = wifiEventsStream.listen((events) async {
+        if (events.contains('Devices')) add(const WifiAdaptersChanged());
+
         if (events.contains('Connectivity')) {
           final connectivity = wirelessRepository.getConnectivityState();
           add(ConnectivityStateChangedEvent(connectivity));
@@ -121,25 +127,102 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
         }
       });
 
-      // Listen to specific Wi-Fi device property changes (e.g., state transitions)
-      _deviceEventsSub = deviceEventsStream.listen((events) async {
-        if (_connectionInProgress) {
-          _failureReason =
-              wirelessRepository.getWifiDeviceFailureReason() ?? _failureReason;
-        }
-        await _scheduleWirelessRefresh();
-      });
-
-      // Listen to Wi-Fi wireless capabilities changes (e.g., scanned access points list)
-      _wirelessEventsSub = wirelessEventsStream.listen((events) async {
-        if (events.contains('AccessPoints') ||
-            events.contains('ActiveAccessPoint')) {
-          await _scheduleWirelessRefresh();
-        }
-      });
+      _subscribeToDeviceStreams();
     } catch (e, stack) {
       AppLogger.e('Failed to subscribe to wireless streams: $e', stack: stack);
     }
+  }
+
+  /// Follows the adapters, the one in use closely. Runs without awaiting, so
+  /// that overlapping calls never leave a subscription behind.
+  void _subscribeToDeviceStreams() {
+    _deviceEventsSub?.cancel();
+    _wirelessEventsSub?.cancel();
+    _adapterEventsSub?.cancel();
+
+    // An adapter that is plugged in is announced unmanaged and with a
+    // temporary name; both change a moment later.
+    _adapterEventsSub = wirelessRepository.getAdapterEventsStream().listen((
+      events,
+    ) {
+      if (events.contains('Managed') || events.contains('Interface')) {
+        add(const WifiAdaptersChanged());
+      }
+    });
+
+    // Listen to specific Wi-Fi device property changes (e.g., state transitions)
+    _deviceEventsSub = wirelessRepository.getDeviceEventsStream().listen((
+      events,
+    ) async {
+      if (events.contains('Ip4Connectivity') ||
+          events.contains('Ip6Connectivity')) {
+        add(
+          ConnectivityStateChangedEvent(
+            wirelessRepository.getConnectivityState(),
+          ),
+        );
+      }
+      if (_connectionInProgress) {
+        _failureReason =
+            wirelessRepository.getWifiDeviceFailureReason() ?? _failureReason;
+      }
+      await _scheduleWirelessRefresh();
+    });
+
+    // Listen to Wi-Fi wireless capabilities changes (e.g., scanned access points list)
+    _wirelessEventsSub = wirelessRepository
+        .getWirelessDeviceEventsStream()
+        .listen((events) async {
+          if (events.contains('AccessPoints') ||
+              events.contains('ActiveAccessPoint')) {
+            await _scheduleWirelessRefresh();
+          }
+        });
+  }
+
+  /// An adapter was added, removed or changed, which may have changed the one
+  /// in use.
+  void _onAdaptersChanged(
+    WifiAdaptersChanged event,
+    Emitter<WirelessState> emit,
+  ) => _showAdapterInUse(emit);
+
+  void _onSelectAdapter(SelectWifiAdapter event, Emitter<WirelessState> emit) {
+    if (_connectionInProgress) {
+      AppLogger.i('Not switching Wi-Fi adapter while connecting');
+      return;
+    }
+
+    // Clears an earlier failure, so the same failure again is shown again.
+    if (state.error != null) emit(state.copyWith(error: null));
+    try {
+      wirelessRepository.useAdapter(event.interface);
+      _showAdapterInUse(emit);
+    } catch (e, stackTrace) {
+      AppLogger.e('Failed to switch Wi-Fi adapter: $e', stack: stackTrace);
+      emit(
+        state.copyWith(
+          error: WirelessFailure(
+            type: WirelessErrorType.adapterSwitchFailed,
+            message: e.toString(),
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Reports the adapters, and follows and loads the one in use.
+  void _showAdapterInUse(Emitter<WirelessState> emit) {
+    final adapters = wirelessRepository.getAdapters();
+    _subscribeToDeviceStreams();
+    emit(
+      state.copyWith(
+        adapters: adapters,
+        connectivityState: wirelessRepository.getConnectivityState(),
+      ),
+    );
+    add(const LoadWireless(requestScan: false));
+    if (_periodicScanClients > 0) add(const ScanNetworks());
   }
 
   void _onConnectivityStateChanged(
@@ -171,6 +254,8 @@ class WirelessBloc extends Bloc<WirelessEvent, WirelessState> {
 
       await _wirelessEventsSub?.cancel();
       _wirelessEventsSub = null;
+      await _adapterEventsSub?.cancel();
+      _adapterEventsSub = null;
     } catch (e, stackTrace) {
       AppLogger.e(
         'Failed to unsubscribe from wireless streams: $e',
